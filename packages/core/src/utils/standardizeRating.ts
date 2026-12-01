@@ -86,6 +86,8 @@ function toLookupKey(raw: string): string {
         .toUpperCase()
         // Normalize Unicode dashes
         .replace(/[\u2010-\u2015\u2212]/g, "-")
+        // Strip leading "RATED " or "CERTIFIED " words (e.g., "RATED PG-13" -> "PG-13")
+        .replace(/^(?:RATED|CERTIFIED)[\s:-]+/, '')
         // Strip 2- or 3-letter country prefixes, EXCEPT "TV-" / "TV_" / "TV:"
         .replace(/^(?!TV[-_:])[A-Z]{2,3}[-_:]/, "");
 
