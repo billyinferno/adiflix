@@ -10,7 +10,7 @@ export interface VideoPlayerProps {
     onReady?: (player: TvPlayer) => void;
     onPlaybackError?: (error: MediaError | null) => void;
     onPlaybackStalled?: () => void;
-    pendingAudioSwitchSeekRef: React.MutableRefObject<number | null>;
+    pendingAudioSwitchSeekRef: React.RefObject<number | null>;
     subtitleTrackIndex: number | null;
     /**
      * The `MediaStreams[].Index` of the audio track the caller wants active. Only used by
