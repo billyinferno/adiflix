@@ -15,6 +15,7 @@ import type { MediabarSize, SectionItemsConfig } from '@pelagica/core';
 import { useMediaBarItems } from '@pelagica/core';
 import { getBackdropUrl, getLogoUrl } from '@pelagica/core';
 import { getEndsAt, ticksToReadableTime } from '@pelagica/core';
+import { standardizeRating } from '@pelagica/core';
 import { Play, Star } from 'lucide-react';
 import {
     useEffect,
@@ -32,6 +33,18 @@ interface MediaBarProps {
     showWatchlistButton?: boolean;
     autoPlayTrailers?: boolean;
     fadeTop?: boolean;
+}
+
+function RatingBadge(officialRating?: string | null) {
+    const { canonical, style } = standardizeRating(officialRating);
+    return (
+        <span
+            style={style}
+            className="inline-flex items-center rounded-full border px-1.5 py-0.5 text-xs font-semibold tracking-wide"
+        >
+            {canonical}
+        </span>
+    );
 }
 
 const MediaBar = ({
@@ -183,6 +196,8 @@ const MediaBar = ({
                                                         {genre.Name}
                                                     </Badge>
                                                 ))}
+                                                {/* check if we got rating and show it here */}
+                                                {RatingBadge(item.OfficialRating)}
                                             </div>
                                         )}
                                         <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300">
