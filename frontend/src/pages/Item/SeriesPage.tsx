@@ -39,6 +39,7 @@ import { useUpcomingEpisodes } from '@pelagica/core';
 import UpcomingEpisodeComponent from './UpcomingEpisodeComponent';
 import ItemMetadataBadges from './ItemMetadataBadges';
 import Overview from './Overview';
+import RatingBadge from '@/components/RatingBadge';
 
 interface SeriesPageProps {
     item: BaseItemDto;
@@ -106,8 +107,11 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                             </h1>
                         )}
 
-                        {/* Badges */}
-                        <DetailBadges item={item} appConfig={config} />
+                        {/* Badges and Rating */}
+                        <div className="flex flex-wrap gap-2.5 items-center mt-2 justify-between">
+                            <DetailBadges item={item} appConfig={config} />
+                            <RatingBadge rating={item.OfficialRating} />
+                        </div>
 
                         {/* Actions */}
                         <div className="flex flex-wrap gap-2.5 items-center mt-2">
