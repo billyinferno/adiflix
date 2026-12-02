@@ -40,6 +40,9 @@ const LibraryDisplay = ({ item }: { item: BaseItemDto }) => {
                 )}
                 <div className="absolute inset-0 rounded-md pointer-events-none poster-card-outline z-20" />
             </div>
+            <p className="mt-2 text-md line-clamp-1 text-ellipsis break-all font-semibold">
+                {item.Name || 'No Name'}
+            </p>
         </Link>
     );
 };
