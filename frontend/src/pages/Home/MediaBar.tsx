@@ -12,7 +12,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import WatchListButton from '@/components/WatchlistButton';
 import type { MediabarSize, SectionItemsConfig } from '@pelagica/core';
-import { useMediaBarItems } from '@pelagica/core';
+import { useMediaBarItems, withBasePath } from '@pelagica/core';
 import { getBackdropUrl, getLogoUrl } from '@pelagica/core';
 import { getEndsAt, ticksToReadableTime } from '@pelagica/core';
 import { standardizeRating } from '@pelagica/core';
@@ -35,16 +35,12 @@ interface MediaBarProps {
     fadeTop?: boolean;
 }
 
-function RatingBadge(officialRating?: string | null) {
-    const { canonical, style } = standardizeRating(officialRating);
-    return (
-        <span
-            style={style}
-            className="inline-flex items-center rounded-full border px-1.5 py-0.5 text-xs font-semibold tracking-wide"
-        >
-            {canonical}
-        </span>
-    );
+function getRatingImage(officialRating?: string | null) {
+    const rating = standardizeRating(officialRating);
+    return {
+        desktop: rating.desktop,
+        mobile: rating.mobile,
+    };
 }
 
 const MediaBar = ({
@@ -160,108 +156,125 @@ const MediaBar = ({
                                 <div
                                     className={`flex flex-col items-start justify-end gap-4 relative ${outerSize}`}
                                 >
-                                    <div className="flex flex-col items-start gap-4 max-w-2xl px-6 sm:px-12 pt-18 pb-6 relative z-10">
-                                        {getLogoUrl(item.Id!) && !logoErrors.has(item.Id!) ? (
-                                            <img
-                                                src={getLogoUrl(
-                                                    item.Id!,
-                                                    {
-                                                        fillWidth: Math.ceil(
-                                                            672 * window.devicePixelRatio
-                                                        ),
-                                                        fillHeight: Math.ceil(
-                                                            288 * window.devicePixelRatio
-                                                        ),
-                                                    },
-                                                    item.ImageTags?.Logo
-                                                )}
-                                                alt={item.Name || 'Item Logo'}
-                                                className={`${logoSize} h-full object-contain`}
-                                                onError={() => handleLogoError(item.Id!)}
-                                            />
-                                        ) : (
-                                            <h2 className="text-2xl sm:text-4xl font-bold">
-                                                {item.Name}
-                                            </h2>
-                                        )}
-                                        {item.GenreItems && item.GenreItems.length > 0 && (
-                                            <div className="flex flex-wrap gap-2">
-                                                {item.GenreItems.map((genre) => (
-                                                    <Badge
-                                                        variant={'outline'}
-                                                        key={genre.Id}
-                                                        data-id={genre.Id}
-                                                        className="text-white"
-                                                    >
-                                                        {genre.Name}
-                                                    </Badge>
-                                                ))}
-                                                {/* check if we got rating and show it here */}
-                                                {RatingBadge(item.OfficialRating)}
-                                            </div>
-                                        )}
-                                        <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300">
-                                            {item.PremiereDate && (
-                                                <span>
-                                                    {new Date(item.PremiereDate).getFullYear()}
-                                                </span>
+                                    <div className="flex flex-col items-start gap-4 w-full px-6 sm:px-12 pt-18 pb-6 relative z-10">
+                                        <div className="flex flex-col items-start gap-4 max-w-2xl">
+                                            {getLogoUrl(item.Id!) && !logoErrors.has(item.Id!) ? (
+                                                <img
+                                                    src={getLogoUrl(
+                                                        item.Id!,
+                                                        {
+                                                            fillWidth: Math.ceil(
+                                                                672 * window.devicePixelRatio
+                                                            ),
+                                                            fillHeight: Math.ceil(
+                                                                288 * window.devicePixelRatio
+                                                            ),
+                                                        },
+                                                        item.ImageTags?.Logo
+                                                    )}
+                                                    alt={item.Name || 'Item Logo'}
+                                                    className={`${logoSize} h-full object-contain`}
+                                                    onError={() => handleLogoError(item.Id!)}
+                                                />
+                                            ) : (
+                                                <h2 className="text-2xl sm:text-4xl font-bold">
+                                                    {item.Name}
+                                                </h2>
                                             )}
-                                            {item.Type === 'Series' && item.ChildCount && (
-                                                <span>
-                                                    {t('season_count', { count: item.ChildCount })}
-                                                </span>
-                                            )}
-                                            {item.Type === 'Series' && item.RecursiveItemCount && (
-                                                <span>
-                                                    {t('episode_count', {
-                                                        count: item.RecursiveItemCount,
-                                                    })}
-                                                </span>
-                                            )}
-                                            {item.Type !== 'Series' &&
-                                                item.RunTimeTicks &&
-                                                item.RunTimeTicks > 0 && (
-                                                    <>
-                                                        <span>
-                                                            {ticksToReadableTime(item.RunTimeTicks)}
-                                                        </span>
-                                                        <span>
-                                                            {t('ends_at', {
-                                                                date: getEndsAt(
-                                                                    item.RunTimeTicks!
-                                                                ).toLocaleTimeString([], {
-                                                                    hour: '2-digit',
-                                                                    minute: '2-digit',
-                                                                }),
-                                                            })}
-                                                        </span>
-                                                    </>
-                                                )}
-                                            {item.CommunityRating && (
-                                                <div className="flex items-center gap-1">
-                                                    <Star fill="var(--color-mystar)" color="var(--color-mystar)" size={14} />
-                                                    <span>{item.CommunityRating.toFixed(1)}</span>
+                                            {item.GenreItems && item.GenreItems.length > 0 && (
+                                                <div className="flex flex-wrap gap-2">
+                                                    {item.GenreItems.map((genre) => (
+                                                        <Badge
+                                                            variant={'outline'}
+                                                            key={genre.Id}
+                                                            data-id={genre.Id}
+                                                            className="text-white"
+                                                        >
+                                                            {genre.Name}
+                                                        </Badge>
+                                                    ))}
                                                 </div>
                                             )}
+                                            <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300">
+                                                {item.PremiereDate && (
+                                                    <span>
+                                                        {new Date(item.PremiereDate).getFullYear()}
+                                                    </span>
+                                                )}
+                                                {item.Type === 'Series' && item.ChildCount && (
+                                                    <span>
+                                                        {t('season_count', { count: item.ChildCount })}
+                                                    </span>
+                                                )}
+                                                {item.Type === 'Series' && item.RecursiveItemCount && (
+                                                    <span>
+                                                        {t('episode_count', {
+                                                            count: item.RecursiveItemCount,
+                                                        })}
+                                                    </span>
+                                                )}
+                                                {item.Type !== 'Series' &&
+                                                    item.RunTimeTicks &&
+                                                    item.RunTimeTicks > 0 && (
+                                                        <>
+                                                            <span>
+                                                                {ticksToReadableTime(item.RunTimeTicks)}
+                                                            </span>
+                                                            <span>
+                                                                {t('ends_at', {
+                                                                    date: getEndsAt(
+                                                                        item.RunTimeTicks!
+                                                                    ).toLocaleTimeString([], {
+                                                                        hour: '2-digit',
+                                                                        minute: '2-digit',
+                                                                    }),
+                                                                })}
+                                                            </span>
+                                                        </>
+                                                    )}
+                                                {item.CommunityRating && (
+                                                    <div className="flex items-center gap-1">
+                                                        <Star fill="var(--color-mystar)" color="var(--color-mystar)" size={14} />
+                                                        <span>{item.CommunityRating.toFixed(1)}</span>
+                                                    </div>
+                                                )}
+                                            </div>
                                         </div>
-                                        <div className="flex items-center gap-2">
-                                            <Button variant="adiflix" size="lg" asChild>
-                                                <Link to={`/item/${item.Id}`}>
-                                                    <Play />
-                                                    {t('play')}
-                                                </Link>
-                                            </Button>
-                                            {showFavoriteButton !== false && (
-                                                <FavoriteButton
-                                                    item={item}
-                                                    size={'icon-lg'}
-                                                />
-                                            )}
-                                            {showWatchlistButton !== false && (
-                                                <WatchListButton
-                                                    item={item}
-                                                    size={'icon-lg'}
-                                                />
+                                        <div className="flex w-full flex-wrap items-center justify-between gap-4">
+                                            <div className="flex items-center gap-2">
+                                                <Button variant="adiflix" size="lg" asChild>
+                                                    <Link to={`/item/${item.Id}`}>
+                                                        <Play />
+                                                        {t('play')}
+                                                    </Link>
+                                                </Button>
+                                                {showFavoriteButton !== false && (
+                                                    <FavoriteButton
+                                                        item={item}
+                                                        size={'icon-lg'}
+                                                    />
+                                                )}
+                                                {showWatchlistButton !== false && (
+                                                    <WatchListButton
+                                                        item={item}
+                                                        size={'icon-lg'}
+                                                    />
+                                                )}
+                                            </div>
+                                            {getRatingImage(item.OfficialRating).desktop && getRatingImage(item.OfficialRating).mobile && (
+                                                <div className="ml-auto flex items-center">
+                                                    <picture>
+                                                        <source
+                                                            media="(min-width: 640px)"
+                                                            srcSet={withBasePath('/ratings/' + getRatingImage(item.OfficialRating).desktop!)}
+                                                        />
+                                                        <img
+                                                            src={withBasePath('/ratings/' + getRatingImage(item.OfficialRating).mobile!)}
+                                                            alt={item.OfficialRating || 'Rating'}
+                                                            className="h-9 sm:h-10 w-auto object-contain"
+                                                        />
+                                                    </picture>
+                                                </div>
                                             )}
                                         </div>
                                     </div>
