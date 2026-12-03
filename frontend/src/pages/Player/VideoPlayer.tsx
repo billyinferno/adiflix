@@ -22,7 +22,7 @@ interface VideoPlayerProps {
     subtitleFonts?: string[];
     onReady?: (player: VideoJsPlayer) => void;
     onPlaybackError?: (error: MediaError | null) => void;
-    pendingAudioSwitchSeekRef: React.RefObject<number | null>;
+    pendingAudioSwitchSeekRef: React.MutableRefObject<number | null>;
     subtitleTrackIndex: number | null;
 }
 
@@ -51,8 +51,6 @@ const VideoPlayer = ({
     useEffect(() => {
         if (!videoRef.current) return;
 
-        const isIOS = typeof navigator !== 'undefined' && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-
         const player = videojs(videoRef.current, {
             controls: false,
             autoplay: false,
@@ -63,9 +61,8 @@ const VideoPlayer = ({
             html5: {
                 nativeControlsForTouch: false,
                 hls: { overrideNative: true },
-                nativeTextTracks: isIOS, // Force video.js to render text tracks
+                nativeTextTracks: false, // Force video.js to render text tracks
                 vhs: {
-                    overrideNative: !isIOS, // only override native HLS on non iOS browsers
                     // target the goal buffer to 90s instead of 30s
                     // this should be configured from pelagia config
                     backBufferLength: 60,
@@ -239,8 +236,6 @@ const VideoPlayer = ({
                 ref={videoRef}
                 className="video-js vjs-default-skin"
                 data-testid="video-player"
-                playsInline
-                crossOrigin="anonymous"
                 style={{ maxWidth: '100%', maxHeight: '100%', width: '100%', height: '100%' }}
             />
         </div>
