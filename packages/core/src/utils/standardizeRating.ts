@@ -53,31 +53,31 @@ const TIER_IMAGES: Record<
         mobile: "MPA_NC17_RATING_block.svg",
     },
     tv_y: {
-        desktop: "TVY_icon.svg",
+        desktop: "TVY_block.jpg",
         mobile: "TVY_icon.svg",
     },
     tv_y7: {
-        desktop: "TVY7_icon.svg",
+        desktop: "TVY7_block.jpg",
         mobile: "TVY7_icon.svg",
     },
     tv_y7fv: {
-        desktop: "TVY7FV_icon.svg",
+        desktop: "TVY7FV_block.jpg",
         mobile: "TVY7FV_icon.svg",
     },
     tv_g: {
-        desktop: "TVG_icon.svg",
+        desktop: "TVG_block.jpg",
         mobile: "TVG_icon.svg",
     },
     tv_pg: {
-        desktop: "TVPG_icon.svg",
+        desktop: "TVPG_block.jpg",
         mobile: "TVPG_icon.svg",
     },
     tv_14: {
-        desktop: "TV14_icon.svg",
+        desktop: "TV14_block.jpg",
         mobile: "TV14_icon.svg",
     },
     tv_ma: {
-        desktop: "TVMA_icon.svg",
+        desktop: "TVMA_block.jpg",
         mobile: "TVMA_icon.svg",
     },
     unrated: {

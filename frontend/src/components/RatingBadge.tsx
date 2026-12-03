@@ -11,37 +11,40 @@ const RatingBadge = ({
     // return the div with the rating image, using a picture element to serve different images for mobile and desktop
     if (standardizedRating.desktop && standardizedRating.mobile) {
         return (
-            <picture>
+            <picture className="block w-full max-w-[300px]">
                 <source
-                    media="(min-width: 640px)"
-                    srcSet={withBasePath('/ratings/' + standardizedRating.desktop!)}
+                    media="(min-width: 1250px)"
+                    srcSet={withBasePath('/ratings/' + standardizedRating.desktop)}
                 />
                 <img
-                    src={withBasePath('/ratings/' + standardizedRating.mobile!)}
+                    src={withBasePath('/ratings/' + standardizedRating.mobile)}
                     alt={rating || 'Rating'}
-                    className="h-9 sm:h-10 w-auto object-contain"
+                    className="w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
                 />
             </picture>
         );
     }
-    else if (standardizedRating.desktop && !standardizedRating.mobile) {
+
+    if (standardizedRating.desktop) {
         return (
             <img
-                src={withBasePath('/ratings/' + standardizedRating.desktop!)}
+                src={withBasePath('/ratings/' + standardizedRating.desktop)}
                 alt={rating || 'Rating'}
-                className="h-9 sm:h-10 w-auto object-contain"
+                className="w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
             />
         );
     }
-    else if (!standardizedRating.desktop && standardizedRating.mobile) {
+
+    if (standardizedRating.mobile) {
         return (
             <img
-                src={withBasePath('/ratings/' + standardizedRating.mobile!)}
+                src={withBasePath('/ratings/' + standardizedRating.mobile)}
                 alt={rating || 'Rating'}
-                className="h-9 sm:h-10 w-auto object-contain"
+                className="w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
             />
         );
     }
+
     return null;
 };
 
