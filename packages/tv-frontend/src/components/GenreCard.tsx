@@ -21,8 +21,8 @@ const GenreCard = memo(function GenreCard({
     const { t } = useTranslation('item');
     const [posterError, setPosterError] = useState(false);
     const posterUrl = getPrimaryImageUrl(genreWithItem.item?.Id || '', {
-        maxWidth: 416,
-        maxHeight: 640,
+        maxWidth: 351,
+        maxHeight: 520,
     });
 
     return (

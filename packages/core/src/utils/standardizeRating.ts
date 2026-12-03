@@ -29,28 +29,28 @@ const TIER_IMAGES: Record<
     }
 > = {
     mpa_g: {
-        desktop: "MPA_G_RATING_block.svg",
-        mobile: "MPA_G_RATING.svg",
+        desktop: "MPA_G_RATING_block.png",
+        mobile: "MPA_G_RATING.png",
     },
     mpa_pg: {
-        desktop: "MPA_PG_RATING_block.svg",
-        mobile: "MPA_PG_RATING.svg",
+        desktop: "MPA_PG_RATING_block.png",
+        mobile: "MPA_PG_RATING.png",
     },
     mpa_pg13: {
-        desktop: "MPA_PG13_RATING_block.svg",
-        mobile: "MPA_PG13_RATING.svg",
+        desktop: "MPA_PG13_RATING_block.png",
+        mobile: "MPA_PG13_RATING.png",
     },
     mpa_r: {
-        desktop: "MPA_R_RATING_block.svg",
-        mobile: "MPA_R_RATING.svg",
+        desktop: "MPA_R_RATING_block.png",
+        mobile: "MPA_R_RATING.png",
     },
     mpa_nc17: {
-        desktop: "MPA_NC17_RATING_block.svg",
-        mobile: "MPA_NC17_RATING.svg",
+        desktop: "MPA_NC17_RATING_block.png",
+        mobile: "MPA_NC17_RATING.png",
     },
     mpa_x: {
-        desktop: "MPA_X_RATING_block.svg",
-        mobile: "MPA_X_RATING.svg",
+        desktop: "MPA_NC17_RATING_block.svg",
+        mobile: "MPA_NC17_RATING_block.svg",
     },
     tv_y: {
         desktop: "TVY_icon.svg",
@@ -81,8 +81,8 @@ const TIER_IMAGES: Record<
         mobile: "TVMA_icon.svg",
     },
     unrated: {
-        desktop: null,
-        mobile: null,
+        desktop: "NOTRATED_block.png",
+        mobile: "NOTRATED.png",
     }
 };
 
@@ -162,7 +162,7 @@ const CANONICAL_MAP: Record<string, { canonical: string; tier: RatingTier }> = {
     TV14: { canonical: "TV-14", tier: "tv_14" },
     TVMA: { canonical: "TV-MA", tier: "tv_ma" },
 
-    // TODO: Unrated (Neutral Slate)
+    // Unrated (Neutral Slate)
     NR: { canonical: "NR", tier: "unrated" },
     UR: { canonical: "NR", tier: "unrated" },
     UNRATED: { canonical: "NR", tier: "unrated" },
