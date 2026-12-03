@@ -55,7 +55,7 @@ import { getPrimaryImageUrl, type ImageSize } from '@pelagica/core';
 const ITEM_ROWS = 5;
 const HOME_VIDEO_PAGE_SIZE = 50;
 
-const DEFAULT_POSTER_SIZE = { width: 416, height: 640 };
+const DEFAULT_POSTER_SIZE = { width: 351, height: 520 };
 
 const ITEM_POSTER_SIZES: Partial<Record<CollectionType, ImageSize>> = {
     music: { width: 416, height: 416 },
@@ -146,7 +146,7 @@ const LibraryContent = ({
         includeItemTypes: COLLECTION_ITEM_TYPES[collectionType],
         sortBy: [sortBy],
         sortOrder,
-        filters: (filters as string) !== 'Undefined' ? [filters] : [],
+        filters: (filters as string) !== 'undefined' ? [filters] : [],
     });
 
     const posterUrls = useMemo(() => {

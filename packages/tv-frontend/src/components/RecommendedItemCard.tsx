@@ -22,8 +22,8 @@ const RecommendedItemCard = memo(function RecommendedItemCard({
     const { item, similarity } = recommendation;
     const [imageError, setImageError] = useState(false);
     const imageSrc = getPrimaryImageUrl(item.id!, {
-        width: 416,
-        height: 640,
+        width: 351,
+        height: 520,
     });
 
     return (

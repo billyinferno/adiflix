@@ -66,14 +66,14 @@ const EpisodeComponent = memo(
                                             ? getPrimaryImageUrl(
                                                   episode.Id!,
                                                   {
-                                                      width: 416,
+                                                      width: 351,
                                                   },
                                                   episode.ImageTags?.Primary
                                               )
                                             : getThumbUrl(
                                                   episode.Id!,
                                                   {
-                                                      width: 416,
+                                                      width: 351,
                                                   },
                                                   episode.ImageTags?.Thumb
                                               )

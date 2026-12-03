@@ -97,7 +97,7 @@ const LibraryItem = ({
                     </div>
                 )}
             </div>
-            <p className="mt-2 text-sm line-clamp-1 text-ellipsis break-all">
+            <p className="mt-2 text-md line-clamp-1 text-ellipsis break-all">
                 {item.Name || t('library:no_title')}
             </p>
             <div className="flex flex-wrap items-center">

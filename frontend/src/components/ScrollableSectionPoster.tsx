@@ -191,7 +191,7 @@ const ScrollableSectionPoster = forwardRef<HTMLAnchorElement, ScrollableSectionP
                     )}
                 </div>
                 <p
-                    className={`mt-2 text-sm line-clamp-1 text-ellipsis break-all ${maxTextWidth} ${isArtist ? 'text-center w-full' : ''}`}
+                    className={`mt-2 text-md line-clamp-1 text-ellipsis break-all ${maxTextWidth} ${isArtist ? 'text-center w-full' : ''}`}
                 >
                     {itemName || item?.Name || ''}
                 </p>

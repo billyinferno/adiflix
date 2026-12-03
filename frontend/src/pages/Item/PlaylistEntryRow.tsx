@@ -23,7 +23,7 @@ const PlaylistEntryRow = memo(
         const { t } = useTranslation('item');
         const navigate = useNavigate();
         const [imageIndex, setImageIndex] = useState(0);
-        const imageSrc = getContinueWatchingImageUrls(entry, false, { width: 416 })[imageIndex];
+        const imageSrc = getContinueWatchingImageUrls(entry, false, { width: 351 })[imageIndex];
 
         const watched = entry.UserData?.PlaybackPositionTicks ?? 0;
         const runtime = entry.RunTimeTicks ?? 0;

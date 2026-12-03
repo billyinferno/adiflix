@@ -115,7 +115,7 @@ const ItemsRow = ({
                 } else {
                     const size = isLandscape
                         ? { maxWidth: 640, maxHeight: 360 }
-                        : { maxWidth: 416, maxHeight: 640 };
+                        : { maxWidth: 351, maxHeight: 520 };
                     acc[item.Id!] = getPrimaryImageUrl(item.Id!, size, item.ImageTags?.Primary);
                 }
                 return acc;

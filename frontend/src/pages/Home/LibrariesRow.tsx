@@ -30,7 +30,7 @@ const LibraryDisplay = ({ item }: { item: BaseItemDto }) => {
                     <div className="relative">
                         <img
                             src={getPrimaryImageUrl(item.Id!, {
-                                width: 416,
+                                width: 351,
                             })}
                             alt={item.Name || 'No Name'}
                             className="w-full h-full object-cover rounded-md group-hover:opacity-75 transition-all group-hover:scale-105"

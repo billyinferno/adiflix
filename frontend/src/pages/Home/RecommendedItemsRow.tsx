@@ -32,8 +32,8 @@ const RecommendedItemsRow = ({
         return recommendedItems.data.reduce(
             (acc, item) => {
                 acc[item.item.id!] = getPrimaryImageUrl(item.item.id!, {
-                    width: 416,
-                    height: 640,
+                    width: 351,
+                    height: 520,
                 });
                 return acc;
             },

@@ -17,8 +17,8 @@ const MovieTvItem = ({ item }: { item: BaseItemDto }) => {
     const posterUrl = getPrimaryImageUrl(
         item.Id || '',
         {
-            maxWidth: 416,
-            maxHeight: 640,
+            maxWidth: 351,
+            maxHeight: 520,
         },
         item.ImageTags?.Primary,
         85
