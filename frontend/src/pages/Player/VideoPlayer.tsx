@@ -12,8 +12,10 @@ interface ManagedVttTrack {
 }
 
 const BUFFER_CONFIG = {
-    GOAL_BUFFER_SECONDS: 90,  // Target forward buffer VHS tries to maintain
-    MAX_BUFFER_SECONDS: 120,  // Hard ceiling for forward buffer
+    BACK_BUFFER_SECONDS: 60,
+    GOAL_BUFFER_SECONDS: 90,
+    MAX_BUFFER_SECONDS: 120,
+    MAX_BUFFER_BYTES: 100 * 1024 * 1024, // 100MB
 } as const;
 
 const END_OF_STREAM_MARGIN_SECONDS = 0.1;
@@ -53,7 +55,6 @@ const shouldOverrideNativeHls = (): boolean => {
         return true;
     }
 
-    // Without MSE, only Apple WebKit (iOS/iPadOS/Safari) supports native HLS playback
     const ua = navigator.userAgent;
     const isAppleTouchDevice =
         /iPad|iPhone|iPod/.test(ua) ||
@@ -98,13 +99,10 @@ const attemptAutoplay = (player: VideoJsPlayer): void => {
     playPromise.catch((error: unknown) => {
         if (error instanceof DOMException) {
             if (error.name === 'NotAllowedError') {
-                // Expected when browser blocks unmuted autoplay without user gesture;
-                // user can still start playback via custom controls.
                 console.info('VideoPlayer: Autoplay prevented by browser policy; awaiting user interaction.');
                 return;
             }
             if (error.name === 'AbortError') {
-                // Benign interruption caused by a rapid subsequent pause() or src() change
                 return;
             }
         }
@@ -143,14 +141,12 @@ const VideoPlayer = ({
         onReadyRef.current = onReady;
     }, [onReady]);
 
-    // 1. Initialize Video.js once on mount with instance-scoped public VHS options
+    // 1. Initialize Video.js once on mount
     useEffect(() => {
         if (!videoRef.current) return;
 
         const useVhsOverride = shouldOverrideNativeHls();
 
-        // `autoplay` is intentionally disabled at init because source loading and
-        // resume/audio-switch seeking are explicitly orchestrated in Effect 2.
         const player = videojs(videoRef.current, {
             controls: false,
             autoplay: false,
@@ -158,20 +154,21 @@ const VideoPlayer = ({
             responsive: false,
             fluid: false,
             playsinline: true,
-            crossOrigin: 'anonymous',
             html5: {
                 nativeControlsForTouch: false,
                 nativeTextTracks: false,
                 nativeAudioTracks: !useVhsOverride,
                 nativeVideoTracks: !useVhsOverride,
+                hls: { overrideNative: useVhsOverride },
                 vhs: {
                     overrideNative: useVhsOverride,
+                    backBufferLength: BUFFER_CONFIG.BACK_BUFFER_SECONDS,
                     goalBufferLength: BUFFER_CONFIG.GOAL_BUFFER_SECONDS,
-                    maxGoalBufferLength: BUFFER_CONFIG.MAX_BUFFER_SECONDS,
+                    maxBufferLength: BUFFER_CONFIG.MAX_BUFFER_SECONDS,
+                    maxBufferSize: BUFFER_CONFIG.MAX_BUFFER_BYTES,
                     enableLowInitialPlaylist: false,
                     smoothQualityChange: true,
                     handleManifestRedirects: true,
-                    experimentalBufferBasedABR: true,
                 },
             },
         });
@@ -243,7 +240,7 @@ const VideoPlayer = ({
         }
 
         player.pause();
-        player.src({ src, type: srcType });
+        player.src(srcType ? { src, type: srcType } : src);
 
         if (seekTo !== null) {
             const target = seekTo;
@@ -270,8 +267,6 @@ const VideoPlayer = ({
                 attemptAutoplay(player);
             };
 
-            // Try immediately in case metadata is already cached, otherwise retry
-            // across metadata/duration/canplay readiness events until duration is valid.
             performInitialSeek();
 
             if (!didSeek) {
@@ -343,8 +338,7 @@ const VideoPlayer = ({
         };
     }, [subtitles, src]);
 
-    // 3B. Update active VTT track mode without re-fetching subtitle files.
-    // Note: `subtitleTrackIndex === null` intentionally means "subtitles explicitly off".
+    // 3B. Update active VTT track mode without re-fetching subtitle files
     useEffect(() => {
         if (!playerRef.current || playerRef.current.isDisposed()) return;
 
@@ -384,7 +378,6 @@ const VideoPlayer = ({
             subtitleTrackIndex !== null ? (subtitles?.[subtitleTrackIndex] ?? null) : null;
         const needsAss = Boolean(src && activeTrack && activeTrack.format === 'ass');
 
-        // Tear down JASSUB if source was cleared or subtitles are disabled/non-ASS
         if (!src || !needsAss) {
             if (assRendererRef.current) {
                 assRendererRef.current.destroy();
@@ -397,7 +390,6 @@ const VideoPlayer = ({
         const videoEl = player.el()?.querySelector('video') as HTMLVideoElement | null;
         if (!videoEl || !activeTrack) return;
 
-        // If Video.js replaced the underlying <video> element, destroy the stale renderer
         if (assRendererRef.current && assVideoElRef.current !== videoEl) {
             assRendererRef.current.destroy();
             assRendererRef.current = null;
@@ -433,7 +425,7 @@ const VideoPlayer = ({
             .then(() => {
                 if (
                     assRendererRef.current !== renderer ||
-                    assSelectionGenRef.current !== generation
+                    assSelectionGenRef.current === generation
                 ) {
                     return;
                 }
@@ -454,7 +446,6 @@ const VideoPlayer = ({
                 data-testid="video-player"
                 playsInline
                 preload="auto"
-                crossOrigin="anonymous"
                 style={{ maxWidth: '100%', maxHeight: '100%', width: '100%', height: '100%' }}
             />
         </div>
