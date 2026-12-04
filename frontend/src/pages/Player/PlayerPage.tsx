@@ -234,18 +234,66 @@ const PlayerPage = () => {
             return;
         }
 
-        if (document.fullscreenElement) {
-            document.exitFullscreen();
-        } else {
-            if (containerRef.current.requestFullscreen) {
-                containerRef.current.requestFullscreen();
-            } else if ((containerRef.current as any).webkitRequestFullscreen) {
-                (containerRef.current as any).webkitRequestFullscreen();
-            } else if ((containerRef.current as any).mozRequestFullScreen) {
-                (containerRef.current as any).mozRequestFullScreen();
-            } else if ((containerRef.current as any).msRequestFullscreen) {
-                (containerRef.current as any).msRequestFullscreen();
+        const doc = document as Document & {
+            webkitFullscreenElement?: Element | null;
+            webkitExitFullscreen?: () => Promise<void> | void;
+            mozFullScreenElement?: Element | null;
+            mozCancelFullScreen?: () => Promise<void> | void;
+            msFullscreenElement?: Element | null;
+            msExitFullscreen?: () => Promise<void> | void;
+        };
+
+        const container = containerRef.current as HTMLElement & {
+            webkitRequestFullscreen?: () => Promise<void> | void;
+            mozRequestFullScreen?: () => Promise<void> | void;
+            msRequestFullscreen?: () => Promise<void> | void;
+        };
+
+        const fullscreenEl =
+            doc.fullscreenElement ||
+            doc.webkitFullscreenElement ||
+            doc.mozFullScreenElement ||
+            doc.msFullscreenElement;
+
+        // Exit fullscreen if currently active
+        if (fullscreenEl) {
+            if (doc.exitFullscreen) {
+                doc.exitFullscreen();
+            } else if (doc.webkitExitFullscreen) {
+                doc.webkitExitFullscreen();
+            } else if (doc.mozCancelFullScreen) {
+                doc.mozCancelFullScreen();
+            } else if (doc.msExitFullscreen) {
+                doc.msExitFullscreen();
             }
+            return;
+        }
+
+        // Try standard / prefixed container fullscreen (Desktop browsers, Android, iPadOS)
+        if (container.requestFullscreen) {
+            container.requestFullscreen().catch(() => {
+                // Fallback if container fullscreen is rejected
+                triggerIOSVideoFullscreen(container);
+            });
+        } else if (container.webkitRequestFullscreen) {
+            container.webkitRequestFullscreen();
+        } else if (container.mozRequestFullScreen) {
+            container.mozRequestFullScreen();
+        } else if (container.msRequestFullscreen) {
+            container.msRequestFullscreen();
+        } else {
+            // 3. iPhone Safari fallback: only <video>.webkitEnterFullscreen() is supported
+            triggerIOSVideoFullscreen(container);
+        }
+    };
+
+    const triggerIOSVideoFullscreen = (container: HTMLElement) => {
+        const videoEl = container.querySelector('video') as (HTMLVideoElement & {
+            webkitEnterFullscreen?: () => void;
+        }) | null;
+
+        if (videoEl?.webkitEnterFullscreen) {
+            videoEl.webkitEnterFullscreen();
         }
     };
 
