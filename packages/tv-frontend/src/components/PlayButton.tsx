@@ -38,8 +38,8 @@ const PlayButton = ({ item }: { item: BaseItemDto }) => {
     const label = isSeries
         ? episodeToPlay
             ? t(resume ? 'continue_episode' : 'play_episode', {
-                  season: episodeToPlay.ParentIndexNumber,
-                  episode: episodeToPlay.IndexNumber,
+                  season: String(episodeToPlay.ParentIndexNumber).padStart(2, '0'),
+                  episode: String(episodeToPlay.IndexNumber).padStart(2, '0'),
               })
             : t(resume ? 'common:resume' : 'play')
         : t(resume ? 'common:resume' : 'play');

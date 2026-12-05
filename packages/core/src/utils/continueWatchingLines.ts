@@ -20,7 +20,7 @@ export function getTitleLineText(
             return item.SeriesName || item.Name || t('no_title');
         default: // 'ItemTitleWithEpisodeInfo'
             if (item.SeriesId && item.ParentIndexNumber && item.IndexNumber) {
-                return `S${item.ParentIndexNumber}:E${item.IndexNumber} - ${itemNameWithFallback}`;
+                return `S${String(item.ParentIndexNumber).padStart(2, '0')}:E${String(item.IndexNumber).padStart(2, '0')} - ${itemNameWithFallback}`;
             } else {
                 return itemNameWithFallback;
             }
@@ -59,7 +59,7 @@ export function getDetailLineText(
             return t('ends_at_unknown');
         case 'EpisodeInfo':
             if (item.SeriesId && item.ParentIndexNumber && item.IndexNumber) {
-                return `S${item.ParentIndexNumber}:E${item.IndexNumber}`;
+                return `S${String(item.ParentIndexNumber).padStart(2, '0')}:E${String(item.IndexNumber).padStart(2, '0')}`;
             }
             return null;
         case 'ParentTitle':

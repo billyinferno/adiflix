@@ -350,7 +350,7 @@ const PlayerControls = forwardRef<PlayerControlsHandle, PlayerControlsProps>(
 
         const title =
             item.Type === 'Episode'
-                ? `${item.SeriesName} - S${item.ParentIndexNumber}E${item.IndexNumber} - ${item.Name}`
+                ? `${item.SeriesName} - S${String(item.ParentIndexNumber).padStart(2, '0')}E${String(item.IndexNumber).padStart(2, '0')} - ${item.Name}`
                 : item.Name;
 
         const backButtonImageId = item.Type === 'Episode' ? item.SeriesId : item.Id;
@@ -432,7 +432,7 @@ const PlayerControls = forwardRef<PlayerControlsHandle, PlayerControlsProps>(
                                 className="w-full h-auto rounded"
                             />
                             <p>
-                                S{nextItem.ParentIndexNumber}E{nextItem.IndexNumber} ⋅{' '}
+                                S{String(nextItem.ParentIndexNumber).padStart(2, '0')}E{String(nextItem.IndexNumber).padStart(2, '0')} ⋅{' '}
                                 {nextItem.Name}
                             </p>
                             <p className="text-muted-foreground text-xs mb-2">

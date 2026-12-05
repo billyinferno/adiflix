@@ -129,12 +129,12 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                                         <Play />
                                         {episodeToContinue.UserData?.PlaybackPositionTicks
                                             ? t('continue_episode', {
-                                                  season: episodeToContinue.ParentIndexNumber,
-                                                  episode: episodeToContinue.IndexNumber,
+                                                  season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                  episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
                                               })
                                             : t('play_episode', {
-                                                  season: episodeToContinue.ParentIndexNumber,
-                                                  episode: episodeToContinue.IndexNumber,
+                                                  season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                  episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
                                               })}
                                     </Link>
                                 </Button>

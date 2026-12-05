@@ -507,7 +507,7 @@ const PlayerControls = ({
                         title={t('skipIntro')}
                     >
                         <SkipForward />
-                        {t('skipIntro')}
+                        <h1>{t('skipIntro')}</h1>
                     </Button>
                 )}
                 {showSkipOutroButton && !showNextItemPrompt && (
@@ -518,7 +518,7 @@ const PlayerControls = ({
                         title={t('skipOutro')}
                     >
                         <SkipForward />
-                        {t('skipOutro')}
+                        <h1>{t('skipOutro')}</h1>
                     </Button>
                 )}
                 {showNextItemPrompt && (

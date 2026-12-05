@@ -87,8 +87,8 @@ export function getDetailBadgeValue(
                 ? {
                       kind: 'text',
                       text: t('season_episode', {
-                          season: item.ParentIndexNumber,
-                          episode: item.IndexNumber,
+                          season: String(item.ParentIndexNumber).padStart(2, '0'),
+                          episode: String(item.IndexNumber).padStart(2, '0'),
                       }),
                   }
                 : null;

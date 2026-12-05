@@ -123,7 +123,7 @@ const EpisodeComponent = memo(
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                         {episode.IndexNumber !== undefined && (
                             <Badge variant={'outline'}>
-                                S{episode.ParentIndexNumber} E{episode.IndexNumber}
+                                S{String(episode.ParentIndexNumber).padStart(2, '0')} E{String(episode.IndexNumber).padStart(2, '0')}
                             </Badge>
                         )}
                         {episode.CommunityRating !== undefined && (

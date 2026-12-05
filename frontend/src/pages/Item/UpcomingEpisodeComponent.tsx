@@ -36,7 +36,7 @@ const UpcomingEpisodeComponent = memo(
                             variant={'outline'}
                             className="text-muted-foreground/50 border-muted-foreground/30"
                         >
-                            S{episode.ParentIndexNumber} E{episode.IndexNumber}
+                            S{String(episode.ParentIndexNumber).padStart(2, '0')} E{String(episode.IndexNumber).padStart(2, '0')}
                         </Badge>
                     )}
                     {episode.PremiereDate && (

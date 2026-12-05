@@ -2,8 +2,9 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { Link } from 'react-router';
 import { getItemUrl } from '@/utils/itemUrl';
 import { useTranslation } from 'react-i18next';
-import { useState } from 'react';
+import { createElement, useState } from 'react';
 import ItemBadge from './ItemBadge';
+import GenreIcon from '@/components/GenreIcon';
 
 const LIMIT = 4;
 
@@ -31,6 +32,14 @@ const ShowMoreButton = ({
 
 interface ItemMetadataBadgesProps {
     item: BaseItemDto;
+}
+
+const GenreBadge = ({ name }: { name: string | null | undefined }) => {
+  return (
+    <span className="inline-flex items-center px-1">
+      {createElement(GenreIcon(name), { className: 'size-3.5 shrink-0' })}
+    </span>
+  );
 }
 
 const ItemMetadataBadges = ({ item }: ItemMetadataBadgesProps) => {
@@ -68,7 +77,9 @@ const ItemMetadataBadges = ({ item }: ItemMetadataBadgesProps) => {
                     <div className="flex flex-wrap gap-1.5">
                         {visible('genres', genres).map((genre) => (
                             <ItemBadge key={genre.Name} asChild>
-                                <Link to={getItemUrl('Genre', genre.Id)}>{genre.Name}</Link>
+                                <Link to={getItemUrl('Genre', genre.Id)}>
+                                    <GenreBadge name={genre.Name} />{genre.Name}
+                                </Link>
                             </ItemBadge>
                         ))}
                         {showMore('genres', genres.length)}
