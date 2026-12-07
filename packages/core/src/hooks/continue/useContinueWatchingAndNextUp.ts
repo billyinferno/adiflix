@@ -49,6 +49,8 @@ export function useContinueWatchingAndNextUp(
                     fields: ['PrimaryImageAspectRatio'],
                     enableUserData: true,
                     enableImages: true,
+                    enableResumable: false,
+                    enableRewatching: false,
                 }),
             ]);
 
