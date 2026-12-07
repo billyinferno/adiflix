@@ -1,5 +1,5 @@
 import type { AppConfig } from '@pelagica/core';
-import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
+import { type BaseItemDto, type UserConfiguration } from '@jellyfin/sdk/lib/generated-client/models';
 import BaseMediaPage from './BaseMediaPage';
 import { Dot, ImageOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -28,13 +28,16 @@ import { Link } from 'react-router';
 import { Skeleton } from '@/components/ui/skeleton';
 import Overview from './Overview';
 import WatchedStateBadge from '@/components/WatchedStateBadge';
+import { useStreamTrackSelection } from '@/utils/mediaStreamSummary';
+import MediaStreamsCard from '@/components/MediaStreamCard';
 
 interface EpisodePageProps {
     item: BaseItemDto;
     config: AppConfig;
+    userConfiguration: UserConfiguration | undefined;
 }
 
-const EpisodePage = ({ item, config }: EpisodePageProps) => {
+const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
     const { t } = useTranslation('item');
     const [imageError, setImageError] = useState<boolean>(false);
     const [isImageLoaded, setIsImageLoaded] = useState<boolean>(false);
@@ -66,6 +69,13 @@ const EpisodePage = ({ item, config }: EpisodePageProps) => {
     };
     const isCurrentlyPlaying = watched > 0 && runtime > 0 && watched < runtime;
 
+    const {
+        selectedAudioIndex,
+        setSelectedAudioIndex,
+        selectedSubtitleIndex,
+        setSelectedSubtitleIndex,
+    } = useStreamTrackSelection(item, userConfiguration);
+
     return (
         <BaseMediaPage
             itemId={item.SeriesId || ''}
@@ -75,7 +85,7 @@ const EpisodePage = ({ item, config }: EpisodePageProps) => {
         >
             <div className="pt-24 sm:pt-32 pb-12 mx-auto w-full flex flex-col gap-12">
                 {/* Hero Row */}
-                <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start relative z-10 w-full">
+                <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start relative z-30 w-full">
                     {/* Left Column (Thumbnail) */}
                     <div className="w-full sm:w-72 md:w-96 lg:w-120 shrink-0 mx-auto lg:mx-0">
                         <div className="relative w-full aspect-video rounded-xl overflow-hidden shadow-2xl shadow-black/85 border border-white/10 bg-muted flex items-center justify-center">
@@ -180,6 +190,16 @@ const EpisodePage = ({ item, config }: EpisodePageProps) => {
                         </div>
 
                         <Overview text={item.Overview || ''} />
+
+                        <div className="relative z-40 max-w-3xl mt-2">
+                            <MediaStreamsCard
+                                item={item}
+                                selectedAudioIndex={selectedAudioIndex}
+                                selectedSubtitleIndex={selectedSubtitleIndex}
+                                onAudioChange={setSelectedAudioIndex}
+                                onSubtitleChange={setSelectedSubtitleIndex}
+                            />
+                        </div>
                     </div>
                 </div>
 

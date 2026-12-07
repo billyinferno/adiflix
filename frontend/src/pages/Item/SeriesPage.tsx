@@ -88,9 +88,8 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                 (item.LocalTrailerCount ?? 0) > 0 && !!config.itemPage?.autoPlayTrailers
             }
         >
-            <div className="pt-24 sm:pt-32 pb-12 mx-auto w-full flex flex-col gap-12">
-                <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start relative z-10 w-full">
-
+            <div className="pt-24 sm:pt-32 mx-auto w-full flex">
+                <div className="flex-1 flex flex-col gap-5 w-full text-left justify-between w-[80%]">
                     {/* Right Column (Details) */}
                     <div className="flex-1 flex flex-col gap-5 w-full text-left">
                         {/* Title Logo / Text */}
@@ -107,11 +106,8 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                             </h1>
                         )}
 
-                        {/* Badges and Rating */}
-                        <div className="flex flex-wrap gap-2.5 items-center mt-2 justify-between">
-                            <DetailBadges item={item} appConfig={config} />
-                            <RatingBadge rating={item.OfficialRating} />
-                        </div>
+                        {/* Badges */}
+                        <DetailBadges item={item} appConfig={config} />
 
                         {/* Actions */}
                         <div className="flex flex-wrap gap-2.5 items-center mt-2">
@@ -164,10 +160,20 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                         </div>
 
                         <Overview text={item.Overview || ''} />
-
-                        <ItemMetadataBadges item={item} />
                     </div>
                 </div>
+                <div className="flex flex-col justify-end items-end w-[20%] h-full">
+                    <RatingBadge rating={item.OfficialRating} />
+                </div>
+            </div>
+            
+            <div className="pb-5 mx-auto w-full flex flex-col gap-5">
+                <div className="w-full gap-8 border-t border-black/10 pt-6 dark:border-white/10">
+                    <ItemMetadataBadges item={item} />
+                </div>
+            </div>
+            
+            <div className="pb-12 mx-auto w-full flex flex-col gap-12">
 
                 {filterUpcomingEpisodes && filterUpcomingEpisodes.length > 0 && (
                     <div className="flex flex-col gap-4">

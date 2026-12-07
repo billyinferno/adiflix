@@ -1,10 +1,12 @@
-import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
+import { type BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { Link } from 'react-router';
 import { getItemUrl } from '@/utils/itemUrl';
 import { useTranslation } from 'react-i18next';
 import { createElement, useState } from 'react';
+import { Building2, Megaphone, PenTool, Tags } from 'lucide-react';
 import ItemBadge from './ItemBadge';
 import GenreIcon from '@/components/GenreIcon';
+import { type TrackRowIcon } from '@/components/TrackSelectRow';
 
 const LIMIT = 4;
 
@@ -30,19 +32,33 @@ const ShowMoreButton = ({
         </button>
     ) : null;
 
+const GenreBadge = ({ name }: { name: string | null | undefined }) => {
+    return (
+        <span className="inline-flex items-center px-1">
+            {createElement(GenreIcon(name), { className: 'size-3.5 shrink-0' })}
+        </span>
+    );
+};
+
+const MetadataRowLabel = ({
+    icon: Icon,
+    label,
+}: {
+    icon: TrackRowIcon;
+    label: string;
+}) => (
+    <div className="flex items-center gap-2 pt-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span>{label}</span>
+    </div>
+);
+
 interface ItemMetadataBadgesProps {
     item: BaseItemDto;
+    className?: string;
 }
 
-const GenreBadge = ({ name }: { name: string | null | undefined }) => {
-  return (
-    <span className="inline-flex items-center px-1">
-      {createElement(GenreIcon(name), { className: 'size-3.5 shrink-0' })}
-    </span>
-  );
-}
-
-const ItemMetadataBadges = ({ item }: ItemMetadataBadgesProps) => {
+const ItemMetadataBadges = ({ item, className = '' }: ItemMetadataBadgesProps) => {
     const { t } = useTranslation('item');
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const toggle = (key: string) => setExpanded((p) => ({ ...p, [key]: !p[key] }));
@@ -68,17 +84,16 @@ const ItemMetadataBadges = ({ item }: ItemMetadataBadgesProps) => {
     }
 
     return (
-        <div className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-4 border-t border-black/10 dark:border-white/10 pt-6 w-full max-w-4xl items-start">
+        <div className={`grid w-full grid-cols-[auto_1fr] items-start gap-x-4 gap-y-4 ${className}`}>
             {genres.length > 0 && (
                 <>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground pt-0.5">
-                        {t('genres')}
-                    </span>
+                    <MetadataRowLabel icon={Tags} label={t('genres')} />
                     <div className="flex flex-wrap gap-1.5">
                         {visible('genres', genres).map((genre) => (
                             <ItemBadge key={genre.Name} asChild>
                                 <Link to={getItemUrl('Genre', genre.Id)}>
-                                    <GenreBadge name={genre.Name} />{genre.Name}
+                                    <GenreBadge name={genre.Name} />
+                                    {genre.Name}
                                 </Link>
                             </ItemBadge>
                         ))}
@@ -89,9 +104,7 @@ const ItemMetadataBadges = ({ item }: ItemMetadataBadgesProps) => {
 
             {directors.length > 0 && (
                 <>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground pt-0.5">
-                        {t('directors')}
-                    </span>
+                    <MetadataRowLabel icon={Megaphone} label={t('directors')} />
                     <div className="flex flex-wrap gap-1.5">
                         {visible('directors', directors).map((person) => (
                             <ItemBadge key={person.Name} asChild>
@@ -105,9 +118,7 @@ const ItemMetadataBadges = ({ item }: ItemMetadataBadgesProps) => {
 
             {writers.length > 0 && (
                 <>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground pt-0.5">
-                        {t('writers')}
-                    </span>
+                    <MetadataRowLabel icon={PenTool} label={t('writers')} />
                     <div className="flex flex-wrap gap-1.5">
                         {visible('writers', writers).map((person) => (
                             <ItemBadge key={person.Name} asChild>
@@ -121,9 +132,7 @@ const ItemMetadataBadges = ({ item }: ItemMetadataBadgesProps) => {
 
             {studios.length > 0 && (
                 <>
-                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground pt-0.5">
-                        {t('studios')}
-                    </span>
+                    <MetadataRowLabel icon={Building2} label={t('studios')} />
                     <div className="flex flex-wrap gap-1.5">
                         {visible('studios', studios).map((studio) => (
                             <ItemBadge key={studio.Name} asChild>

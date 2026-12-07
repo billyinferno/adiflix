@@ -1,6 +1,6 @@
 import { Navigate, useParams } from 'react-router';
 import Page from '../Page';
-import { useItem } from '@pelagica/core';
+import { useItem, useUserConfiguration } from '@pelagica/core';
 import MoviePage from './MoviePage';
 import SeriesPage from './SeriesPage';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -108,6 +108,7 @@ const ItemPage = () => {
 
     const { config, loading: configLoading } = useConfig();
     const { data: item, isLoading, error } = useItem(itemId, true, getUserId() || undefined);
+    const { data: userConfiguration, isLoading: isLoadingUserConfiguration, error: userConfigurationError, } = useUserConfiguration(getUserId());
 
     // Lightweight membership check running in parallel with the item fetch, so
     // the page renders with collection skeletons already reserved (no layout shift).
@@ -128,21 +129,21 @@ const ItemPage = () => {
         <Page
             title={item ? `${item.Name}` : isLoading ? t('loading') : t('item_not_found')}
             className="flex-1 flex flex-col"
-            overlayHeader={isFullPageItem || isLoading || configLoading || collectionsLoading}
+            overlayHeader={isFullPageItem || isLoading || configLoading || collectionsLoading || isLoadingUserConfiguration}
             pagePadding={!isFullPageItem}
         >
-            {(isLoading || configLoading || collectionsLoading) && <ItemPageSkeleton />}
-            {error && <p>Error loading item details.</p>}
+            {(isLoading || configLoading || collectionsLoading || isLoadingUserConfiguration) && <ItemPageSkeleton />}
+            {(error || userConfigurationError) && <p>Error loading item details.</p>}
             {item &&
                 !collectionsLoading &&
                 (() => {
                     switch (item.Type) {
                         case 'Movie':
-                            return <MoviePage item={item} config={config} />;
+                            return <MoviePage item={item} config={config} userConfiguration={userConfiguration} />;
                         case 'Series':
                             return <SeriesPage item={item} config={config} />;
                         case 'Episode':
-                            return <EpisodePage item={item} config={config} />;
+                            return <EpisodePage item={item} config={config} userConfiguration={userConfiguration} />;
                         case 'Season':
                             return <SeasonPage item={item} config={config} />;
                         case 'BoxSet':

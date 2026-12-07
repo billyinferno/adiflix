@@ -15,8 +15,8 @@ const ItemsSectionPage = () => {
         sortOrder: config?.sortOrder,
         filters: config?.filters?.[0],
     });
-    console.log('ItemsSectionPage config:', config);
-    console.log('ItemsSectionPage state:', state);
+    // console.log('ItemsSectionPage config:', config);
+    // console.log('ItemsSectionPage state:', state);
     const result = useSectionItems(config, state.params);
 
     return (
