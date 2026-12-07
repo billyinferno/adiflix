@@ -343,7 +343,9 @@ export function getInitialSubtitleIndex(
         if (defaultTrack) return defaultTrack.index;
     }
 
-    // if nothing then 
+    if (subtitleTracks.length > 0) {
+        return subtitleTracks[0].index;
+    }
 
     return null;
 }
