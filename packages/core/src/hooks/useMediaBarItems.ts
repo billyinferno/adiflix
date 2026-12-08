@@ -32,6 +32,7 @@ export function useMediaBarItems(items?: SectionItemsConfig) {
                 genres: items?.genres,
                 tags: items?.tags,
                 locationTypes: ['FileSystem'],
+                enableTotalRecordCount: false,
             });
             return response.data.Items;
         },
