@@ -19,7 +19,7 @@ const RatingBadge = ({
                 <img
                     src={withBasePath('/ratings/' + standardizedRating.mobile)}
                     alt={rating || 'Rating'}
-                    className="w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
+                    className="rounded-md w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
                 />
             </picture>
         );
@@ -30,7 +30,7 @@ const RatingBadge = ({
             <img
                 src={withBasePath('/ratings/' + standardizedRating.desktop)}
                 alt={rating || 'Rating'}
-                className="w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
+                className="rounded-md w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
             />
         );
     }
@@ -40,7 +40,7 @@ const RatingBadge = ({
             <img
                 src={withBasePath('/ratings/' + standardizedRating.mobile)}
                 alt={rating || 'Rating'}
-                className="w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
+                className="rounded-md w-full max-w-[300px] max-h-[35px] min-[1250px]:max-h-none h-auto object-contain object-right"
             />
         );
     }

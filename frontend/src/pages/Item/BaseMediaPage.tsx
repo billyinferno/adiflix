@@ -63,7 +63,7 @@ const BaseMediaPage = ({
                     <div className="relative w-full h-full">
                         <img
                             className={[
-                                'h-full w-full object-cover',
+                                'h-full w-full object-cover object-[60%_center] md:object-center',
                                 'transition-[filter,opacity] duration-700 ease-out',
                                 isBgLoaded ? 'blur-0 opacity-45' : 'blur-lg opacity-0',
                             ].join(' ')}

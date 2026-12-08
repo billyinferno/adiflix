@@ -8,12 +8,12 @@ import {
 import { Button } from './ui/button';
 import {
     Captions,
-    EllipsisVertical,
     Image,
     RotateCcw,
     Trash2,
     PencilLine,
     ScanSearch,
+    Cog,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useCurrentUser } from '@pelagica/core';
@@ -41,7 +41,7 @@ const ItemAdminButton = ({
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                     <Button variant={'outline'} size={'icon'}>
-                        <EllipsisVertical />
+                        <Cog />
                     </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align={'end'}>
