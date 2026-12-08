@@ -34,7 +34,6 @@ import PlayStateButton from '../../components/PlayStateButton';
 import { getUserId } from '@pelagica/core';
 import ItemAdminButton from '@/components/ItemAdminButton';
 import SeerrItemButton from '@/components/SeerrItemButton';
-import { TrailerButton } from '../../components/TrailerButton';
 import { useUpcomingEpisodes } from '@pelagica/core';
 import UpcomingEpisodeComponent from './UpcomingEpisodeComponent';
 import ItemMetadataBadges from './ItemMetadataBadges';
@@ -84,18 +83,16 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
             name={item.Name || ''}
             showLogo={false}
             topPadding={false}
-            hasLocalTrailers={
-                (item.LocalTrailerCount ?? 0) > 0 && !!config.itemPage?.autoPlayTrailers
-            }
+            hasLocalTrailers={false}
         >
             <div className="pt-24 sm:pt-32 mx-auto w-full flex">
-                <div className="flex-1 flex flex-col gap-5 w-full text-left justify-between w-[80%]">
-                    {/* Right Column (Details) */}
-                    <div className="flex-1 flex flex-col gap-5 w-full text-left">
+                {/* Mobile Layout (< lg) */}
+                <div className="flex flex-col gap-3 lg:hidden">
+                    <div className="flex w-full flex-1 items-center">
                         {/* Title Logo / Text */}
                         {!failedLogo && item.Id ? (
                             <img
-                                src={getLogoUrl(item.Id, { maxHeight: 150 }, item.ImageTags?.Logo)}
+                                src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
                                 alt={item.Name || ''}
                                 className="h-40 sm:h-48 md:h-52 max-w-[100%] object-contain object-left mb-2"
                                 onError={() => setFailedLogo(true)}
@@ -105,67 +102,149 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                                 {item.Name}
                             </h1>
                         )}
-
-                        {/* Badges */}
+                    </div>
+                    <div className="w-full">
                         <DetailBadges item={item} appConfig={config} />
+                    </div>
 
-                        {/* Actions */}
-                        <div className="flex flex-wrap gap-2.5 items-center mt-2">
-                            {episodeToContinue ? (
-                                <Button
-                                    className="w-fit bg-adiflix hover:bg-adiflix/90 text-white font-semibold px-4 py-2 shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 ease-out"
-                                    asChild
-                                >
-                                    <Link
-                                        to={buildPlayerUrl(
-                                            episodeToContinue.Id!,
-                                            location.pathname + location.search
-                                        )}
+                    <div className="flex w-full items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                            {/* Actions */}
+                            <div className="flex flex-wrap gap-2.5 items-center mt-2">
+                                {episodeToContinue ? (
+                                    <Button
+                                        className="w-fit bg-adiflix hover:bg-adiflix/90 text-white font-semibold px-4 py-2 shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 ease-out"
+                                        asChild
                                     >
+                                        <Link
+                                            to={buildPlayerUrl(
+                                                episodeToContinue.Id!,
+                                                location.pathname + location.search
+                                            )}
+                                        >
+                                            <Play />
+                                            {episodeToContinue.UserData?.PlaybackPositionTicks
+                                                ? t('continue_episode', {
+                                                    season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                    episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
+                                                })
+                                                : t('play_episode', {
+                                                    season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                    episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
+                                                })}
+                                        </Link>
+                                    </Button>
+                                ) : (
+                                    <Button className="w-fit" disabled>
                                         <Play />
-                                        {episodeToContinue.UserData?.PlaybackPositionTicks
-                                            ? t('continue_episode', {
-                                                  season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
-                                                  episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
-                                              })
-                                            : t('play_episode', {
-                                                  season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
-                                                  episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
-                                              })}
-                                    </Link>
-                                </Button>
-                            ) : (
-                                <Button className="w-fit" disabled>
-                                    <Play />
-                                    {t('loading')}
-                                </Button>
-                            )}
-                            <TrailerButton item={item} />
-                            <FavoriteButton
-                                item={item}
-                                showFavoriteButton={
-                                    item.Type &&
-                                    config.itemPage?.favoriteButton?.includes(item.Type)
-                                }
-                            />
-                            <WatchListButton
-                                item={item}
-                                showWatchlistButton={config.itemPage?.showWatchlistButton}
-                            />
-                            <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
-                            {config.seerrUrl && item.ProviderIds?.Tmdb && (
-                                <SeerrItemButton tmdbId={item.ProviderIds.Tmdb} mediaType="tv" />
-                            )}
-                            <ItemAdminButton item={item} />
+                                        {t('loading')}
+                                    </Button>
+                                )}
+                                <FavoriteButton
+                                    item={item}
+                                    showFavoriteButton={
+                                        item.Type &&
+                                        config.itemPage?.favoriteButton?.includes(item.Type)
+                                    }
+                                />
+                                <WatchListButton
+                                    item={item}
+                                    showWatchlistButton={config.itemPage?.showWatchlistButton}
+                                />
+                                <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
+                                {config.seerrUrl && item.ProviderIds?.Tmdb && (
+                                    <SeerrItemButton tmdbId={item.ProviderIds.Tmdb} mediaType="tv" />
+                                )}
+                                <ItemAdminButton item={item} />
+                            </div>
                         </div>
-
-                        <Overview text={item.Overview || ''} />
+                        <div className="shrink-0 self-end">
+                            <RatingBadge rating={item.OfficialRating} />
+                        </div>
                     </div>
                 </div>
-                <div className="flex flex-col justify-end items-end w-[20%] h-full">
-                    <RatingBadge rating={item.OfficialRating} />
+
+                {/* Desktop Layout (>= lg) */}
+                <div className="hidden lg:grid lg:h-full lg:w-full lg:grid-cols-[minmax(0,1fr)_max-content] lg:items-end lg:gap-6">
+                    <div className="flex min-w-0 w-full flex-col justify-between gap-4 self-stretch">
+                        {/* Logo takes the remaining vertical space */}
+                        <div className="flex flex-1 items-center">
+                            {/* Title Logo / Text */}
+                            {!failedLogo && item.Id ? (
+                                <img
+                                    src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
+                                    alt={item.Name || ''}
+                                    className="h-40 sm:h-48 md:h-52 max-w-[100%] object-contain object-left mb-2"
+                                    onError={() => setFailedLogo(true)}
+                                />
+                            ) : (
+                                <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight mb-2 text-wrap balance">
+                                    {item.Name}
+                                </h1>
+                            )}
+                        </div>
+
+                        {/* Lower stack anchored toward the bottom */}
+                        <div className="flex flex-col gap-3">
+                            <DetailBadges item={item} appConfig={config} />
+                            {/* Actions */}
+                            <div className="flex flex-wrap gap-2.5 items-center mt-2">
+                                {episodeToContinue ? (
+                                    <Button
+                                        className="w-fit bg-adiflix hover:bg-adiflix/90 text-white font-semibold px-4 py-2 shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 ease-out"
+                                        asChild
+                                    >
+                                        <Link
+                                            to={buildPlayerUrl(
+                                                episodeToContinue.Id!,
+                                                location.pathname + location.search
+                                            )}
+                                        >
+                                            <Play />
+                                            {episodeToContinue.UserData?.PlaybackPositionTicks
+                                                ? t('continue_episode', {
+                                                    season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                    episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
+                                                })
+                                                : t('play_episode', {
+                                                    season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                    episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
+                                                })}
+                                        </Link>
+                                    </Button>
+                                ) : (
+                                    <Button className="w-fit" disabled>
+                                        <Play />
+                                        {t('loading')}
+                                    </Button>
+                                )}
+                                <FavoriteButton
+                                    item={item}
+                                    showFavoriteButton={
+                                        item.Type &&
+                                        config.itemPage?.favoriteButton?.includes(item.Type)
+                                    }
+                                />
+                                <WatchListButton
+                                    item={item}
+                                    showWatchlistButton={config.itemPage?.showWatchlistButton}
+                                />
+                                <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
+                                {config.seerrUrl && item.ProviderIds?.Tmdb && (
+                                    <SeerrItemButton tmdbId={item.ProviderIds.Tmdb} mediaType="tv" />
+                                )}
+                                <ItemAdminButton item={item} />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex w-fit shrink-0 items-end justify-end">
+                        <RatingBadge rating={item.OfficialRating} />
+                    </div>
                 </div>
             </div>
+
+            <Overview text={item.Overview || ''} />
             
             <div className="pb-5 mx-auto w-full flex flex-col gap-5">
                 <div className="w-full gap-8 border-t border-black/10 pt-6 dark:border-white/10">
@@ -198,6 +277,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                         />
                     ) : (
                         <EpisodesDisplay
+                            itemId=''
                             title={
                                 <div className="flex flex-wrap items-center gap-4">
                                     <h3 className="text-3xl font-bold">{t('episodes')}</h3>

@@ -111,7 +111,7 @@ const MediaBar = ({
                         style={{ opacity: i === activeIndex ? 1 : 0 }}
                     >
                         <div
-                            className="absolute inset-0 bg-cover bg-center"
+                            className="absolute inset-0 bg-cover bg-center object-cover object-[60%_center] md:object-center"
                             style={{
                                 backgroundImage: `url('${getBackdropUrl(item.Id!, { maxWidth: 2560 }, item.ImageTags?.Backdrop)}')`,
                             }}
@@ -158,8 +158,9 @@ const MediaBar = ({
                             <CarouselItem key={item.Id}>
                                 <div className={`flex h-full w-full flex-col justify-between gap-4 py-6 ${outerSize}`}>
                                     <div className="flex w-full h-full items-stretch px-6 sm:px-12 pt-18 pb-6 relative z-10">
-                                        <div className="flex flex-col justify-between w-[80%] h-full">
-                                            <div className="flex flex-col items-start gap-4 max-w-2xl">
+                                        {/* Mobile Layout (< lg) */}
+                                        <div className="flex w-full flex-col gap-2 lg:hidden">
+                                            <div className="flex w-full flex-1 items-center">
                                                 {getLogoUrl(item.Id!) && !logoErrors.has(item.Id!) ? (
                                                     <img
                                                         src={getLogoUrl(
@@ -180,10 +181,155 @@ const MediaBar = ({
                                                     </h2>
                                                 )}
                                             </div>
+                                            <div className="w-full">
+                                                {item.GenreItems && item.GenreItems.length > 0 && (
+                                                    <div className="flex flex-wrap gap-2">
+                                                        {item.GenreItems.map((genre) => (
+                                                            <Badge
+                                                                variant={'outline'}
+                                                                key={genre.Id}
+                                                                data-id={genre.Id}
+                                                                className="text-white"
+                                                            >
+                                                                <GenreBadge name={genre.Name} />
+                                                                {genre.Name}
+                                                            </Badge>
+                                                        ))}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            <div className="w-full">
+                                                <div className="flex flex-wrap items-center gap-2 text-sm text-gray-300">
+                                                    {item.PremiereDate && (
+                                                        <Badge
+                                                            variant={'outline'}
+                                                            key={item.PremiereDate}
+                                                            data-id={item.PremiereDate}
+                                                            className="text-white"
+                                                        >
+                                                            {new Date(item.PremiereDate).getFullYear()}
+                                                        </Badge>
+                                                    )}
+                                                    {item.Type === 'Series' && item.ChildCount && (
+                                                        <Badge
+                                                            variant={'outline'}
+                                                            key={item.ChildCount}
+                                                            data-id={item.ChildCount}
+                                                            className="text-white"
+                                                        >
+                                                            {t('season_count', { count: item.ChildCount })}
+                                                        </Badge>
+                                                    )}
+                                                    {item.Type === 'Series' && item.RecursiveItemCount && (
+                                                        <Badge
+                                                            variant={'outline'}
+                                                            key={item.RecursiveItemCount}
+                                                            data-id={item.RecursiveItemCount}
+                                                            className="text-white"
+                                                        >
+                                                            {t('episode_count', {
+                                                                count: item.RecursiveItemCount,
+                                                            })}
+                                                        </Badge>
+                                                    )}
+                                                    {item.Type !== 'Series' &&
+                                                        item.RunTimeTicks &&
+                                                        item.RunTimeTicks > 0 && (
+                                                            <>
+                                                                <Badge
+                                                                    variant={'outline'}
+                                                                    key={item.RunTimeTicks}
+                                                                    data-id={item.RunTimeTicks}
+                                                                    className="text-white"
+                                                                >
+                                                                    {ticksToReadableTime(item.RunTimeTicks)}
+                                                                </Badge>
+                                                                <Badge
+                                                                    variant={'outline'}
+                                                                    key={String(item.RunTimeTicks) + "_ends_at"}
+                                                                    data-id={String(item.RunTimeTicks) + "_ends_at"}
+                                                                    className="text-white"
+                                                                >
+                                                                    {t('ends_at', {
+                                                                        date: getEndsAt(
+                                                                            item.RunTimeTicks!
+                                                                        ).toLocaleTimeString([], {
+                                                                            hour: '2-digit',
+                                                                            minute: '2-digit',
+                                                                        }),
+                                                                    })}
+                                                                </Badge>
+                                                            </>
+                                                        )}
+                                                    {item.CommunityRating && (
+                                                        <Badge
+                                                            variant={'outline'}
+                                                            key={item.CommunityRating}
+                                                            data-id={item.CommunityRating}
+                                                            className="text-white"
+                                                        >
+                                                            <StarRating rating={item.CommunityRating} />
+                                                        </Badge>
+                                                    )}
+                                                </div>
+                                            </div>
 
-                                            <div className="flex w-full flex-col gap-4 pb-6 relative z-10">
-                                                <div className="flex w-full items-start justify-between gap-3">
-                                                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                                            <div className="flex w-full items-center justify-between gap-3">
+                                                <div className="min-w-0 flex-1 flex items-center gap-2">
+                                                    <Button variant="adiflix" size="lg" asChild>
+                                                        <Link to={`/item/${item.Id}`}>
+                                                            <Play />
+                                                            {t('play')}
+                                                        </Link>
+                                                    </Button>
+                                                    {showFavoriteButton !== false && (
+                                                        <FavoriteButton
+                                                            item={item}
+                                                            size={'icon-lg'}
+                                                        />
+                                                    )}
+                                                    {showWatchlistButton !== false && (
+                                                        <WatchListButton
+                                                            item={item}
+                                                            size={'icon-lg'}
+                                                        />
+                                                    )}
+                                                </div>
+                                                <div className="shrink-0 self-end">
+                                                    <RatingBadge rating={item.OfficialRating} />
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        {/* Desktop Layout (>= lg) */}
+                                        <div className="hidden lg:grid lg:h-full lg:w-full lg:grid-cols-[minmax(0,1fr)_max-content] lg:items-end lg:gap-6">
+                                            <div className="flex min-w-0 w-full flex-col justify-between gap-4 self-stretch">
+                                                {/* Logo takes the remaining vertical space */}
+                                                <div className="flex flex-1 items-center">
+                                                    {getLogoUrl(item.Id!) && !logoErrors.has(item.Id!) ? (
+                                                        <img
+                                                            src={getLogoUrl(
+                                                                item.Id!,
+                                                                {
+                                                                    fillWidth: Math.ceil(672 * window.devicePixelRatio),
+                                                                    fillHeight: Math.ceil(288 * window.devicePixelRatio),
+                                                                },
+                                                                item.ImageTags?.Logo
+                                                            )}
+                                                            alt={item.Name || 'Item Logo'}
+                                                            className={`${logoSize} object-contain`}
+                                                            onError={() => handleLogoError(item.Id!)}
+                                                        />
+                                                    ) : (
+                                                        <h2 className="text-4xl sm:text-8xl font-bold">
+                                                            {item.Name}
+                                                        </h2>
+                                                    )}
+                                                </div>
+
+                                                {/* Lower stack anchored toward the bottom */}
+                                                <div className="flex flex-col gap-3">
+                                                    <div>
                                                         {item.GenreItems && item.GenreItems.length > 0 && (
                                                             <div className="flex flex-wrap gap-2">
                                                                 {item.GenreItems.map((genre) => (
@@ -199,6 +345,8 @@ const MediaBar = ({
                                                                 ))}
                                                             </div>
                                                         )}
+                                                    </div>
+                                                    <div>
                                                         <div className="flex flex-wrap items-center gap-2 text-sm text-gray-300">
                                                             {item.PremiereDate && (
                                                                 <Badge
@@ -273,9 +421,6 @@ const MediaBar = ({
                                                             )}
                                                         </div>
                                                     </div>
-                                                </div>
-
-                                                <div className="flex w-full flex-wrap items-center justify-between gap-4">
                                                     <div className="flex items-center gap-2">
                                                         <Button variant="adiflix" size="lg" asChild>
                                                             <Link to={`/item/${item.Id}`}>
@@ -298,10 +443,10 @@ const MediaBar = ({
                                                     </div>
                                                 </div>
                                             </div>
-                                        </div>
 
-                                        <div className="flex flex-col justify-end items-end w-[20%] h-full pb-6">
-                                            <RatingBadge rating={item.OfficialRating} />
+                                            <div className="flex w-fit shrink-0 items-end justify-end">
+                                                <RatingBadge rating={item.OfficialRating} />
+                                            </div>
                                         </div>
                                     </div>
                                 </div>

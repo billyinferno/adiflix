@@ -205,6 +205,7 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
 
                 {/* Episodes Section */}
                 <EpisodesDisplay
+                    itemId={item.Id || ''}
                     title={
                         <div className="flex items-center gap-4">
                             <h3 className="text-3xl font-bold">{t('episodes')}</h3>

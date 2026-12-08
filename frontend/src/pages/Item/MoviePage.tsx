@@ -1,6 +1,7 @@
 import type { BaseItemDto, UserConfiguration } from '@jellyfin/sdk/lib/generated-client/models';
 import BaseMediaPage from './BaseMediaPage';
 import {
+    getDownloadurl,
     getLogoUrl
 } from '@pelagica/core';
 import PeopleRow from './PeopleRow';
@@ -26,6 +27,9 @@ import Overview from './Overview';
 import { useStreamTrackSelection } from '@/utils/mediaStreamSummary';
 import MediaStreamsCard from '@/components/MediaStreamCard';
 import RatingBadge from '@/components/RatingBadge';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { Button } from '@/components/ui/button';
+import { Download, EllipsisVertical, Info } from 'lucide-react';
 
 interface MoviePageProps {
     item: BaseItemDto;
@@ -56,65 +60,154 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
             name={item.Name || ''}
             showLogo={false}
             topPadding={false}
-            hasLocalTrailers={
-                (item.LocalTrailerCount ?? 0) > 0 && !!config.itemPage?.autoPlayTrailers
-            }
+            hasLocalTrailers={false}
         >
             <div className="pt-24 sm:pt-32 mx-auto w-full flex">
-                <div className="flex-1 flex flex-col gap-5 w-full text-left justify-between w-[80%]">
-                    {/* Title Logo / Text */}
-                    {!failedLogo && item.Id ? (
-                        <img
-                            src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
-                            alt={item.Name || ''}
-                            className="h-40 sm:h-48 md:h-52 max-w-[100%] object-contain object-left mb-2"
-                            onError={() => setFailedLogo(true)}
-                        />
-                    ) : (
-                        <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight mb-2 text-wrap balance">
-                            {item.Name}
-                        </h1>
-                    )}
-
-                    {/* Badges */}
-                    <DetailBadges item={item} appConfig={config} />
-
-                    {/* Actions */}
-                    <div className="flex flex-wrap gap-2.5 items-center mt-2">
-                        <SourcePickerButton
-                            itemId={item.Id || ''}
-                            mediaSources={item.MediaSources}
-                            isCurrentlyPlaying={Boolean(isCurrentlyPlaying)}
-                            playLabel={t('play')}
-                            resumeLabel={t('resume')}
-                        />
-                        <TrailerButton item={item} />
-                        <FavoriteButton
-                            item={item}
-                            showFavoriteButton={
-                                item.Type &&
-                                config.itemPage?.favoriteButton?.includes(item.Type)
-                            }
-                        />
-                        <WatchListButton
-                            item={item}
-                            showWatchlistButton={config.itemPage?.showWatchlistButton}
-                        />
-                        <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
-                        <ItemDownloadButton
-                            item={item}
-                            showDownloadButton={config.itemPage?.showDownloadButton}
-                        />
-                        <MediaInfoDialog streams={item.MediaStreams || []} path={item.Path} />
-                        {config.seerrUrl && item.ProviderIds?.Tmdb && (
-                            <SeerrItemButton tmdbId={item.ProviderIds.Tmdb} mediaType="movie" />
+                {/* Mobile Layout (< lg) */}
+                <div className="flex flex-col gap-3 lg:hidden">
+                    <div className="flex w-full flex-1 items-center">
+                        {/* Title Logo / Text */}
+                        {!failedLogo && item.Id ? (
+                            <img
+                                src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
+                                alt={item.Name || ''}
+                                className="h-40 sm:h-48 md:h-52 max-w-[100%] object-contain object-left mb-2"
+                                onError={() => setFailedLogo(true)}
+                            />
+                        ) : (
+                            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight mb-2 text-wrap balance">
+                                {item.Name}
+                            </h1>
                         )}
-                        <ItemAdminButton item={item} showSubtitlesButton={true} />
+                    </div>
+                    <div className="w-full">
+                        <DetailBadges item={item} appConfig={config} />
+                    </div>
+
+                    <div className="flex w-full items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap gap-2.5 items-center mt-2">
+                                <SourcePickerButton
+                                    itemId={item.Id || ''}
+                                    mediaSources={item.MediaSources}
+                                    isCurrentlyPlaying={Boolean(isCurrentlyPlaying)}
+                                    playLabel={t('play')}
+                                    resumeLabel={t('resume')}
+                                />
+                                <FavoriteButton
+                                    item={item}
+                                    showFavoriteButton={
+                                        item.Type &&
+                                        config.itemPage?.favoriteButton?.includes(item.Type)
+                                    }
+                                />
+                                <WatchListButton
+                                    item={item}
+                                    showWatchlistButton={config.itemPage?.showWatchlistButton}
+                                />
+                                <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant={'outline'} size={'icon'}>
+                                            <EllipsisVertical />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align={'end'}>
+                                        <DropdownMenuItem
+                                            onClick={() => {
+                                                const link = document.createElement('a');
+                                                link.href = getDownloadurl(item.Id || '');
+                                                document.body.appendChild(link); // Required for Firefox
+                                                link.click();
+                                                document.body.removeChild(link);
+                                            }}
+                                        >
+                                            <Download />
+                                            {t('download')}
+                                        </DropdownMenuItem>
+                                        <MediaInfoDialog
+                                            streams={item.MediaStreams || []}
+                                            path={item.Path}
+                                            trigger={<DropdownMenuItem onSelect={(e) => e.preventDefault()}>
+                                                <Info /> {t('mediaInfo')}
+                                            </DropdownMenuItem>}
+                                        />
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                                
+                                {config.seerrUrl && item.ProviderIds?.Tmdb && (
+                                    <SeerrItemButton tmdbId={item.ProviderIds.Tmdb} mediaType="movie" />
+                                )}
+                                <ItemAdminButton item={item} showSubtitlesButton={true} />
+                            </div>
+                        </div>
+                        <div className="shrink-0 self-end">
+                            <RatingBadge rating={item.OfficialRating} />
+                        </div>
                     </div>
                 </div>
-                <div className="flex flex-col justify-end items-end w-[20%] h-full">
-                    <RatingBadge rating={item.OfficialRating} />
-                </div>
+
+                {/* Desktop Layout (>= lg) */}
+                <div className="hidden lg:grid lg:h-full lg:w-full lg:grid-cols-[minmax(0,1fr)_max-content] lg:items-end lg:gap-6">
+                        <div className="flex min-w-0 w-full flex-col justify-between gap-4 self-stretch">
+                            {/* Logo takes the remaining vertical space */}
+                            <div className="flex flex-1 items-center">
+                                {/* Title Logo / Text */}
+                                {!failedLogo && item.Id ? (
+                                    <img
+                                        src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
+                                        alt={item.Name || ''}
+                                        className="h-40 sm:h-48 md:h-52 max-w-[100%] object-contain object-left mb-2"
+                                        onError={() => setFailedLogo(true)}
+                                    />
+                                ) : (
+                                    <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight mb-2 text-wrap balance">
+                                        {item.Name}
+                                    </h1>
+                                )}
+                            </div>
+
+                            {/* Lower stack anchored toward the bottom */}
+                            <div className="flex flex-col gap-3">
+                                <DetailBadges item={item} appConfig={config} />
+                                <div className="flex flex-wrap gap-2.5 items-center mt-2">
+                                    <SourcePickerButton
+                                        itemId={item.Id || ''}
+                                        mediaSources={item.MediaSources}
+                                        isCurrentlyPlaying={Boolean(isCurrentlyPlaying)}
+                                        playLabel={t('play')}
+                                        resumeLabel={t('resume')}
+                                    />
+                                    <TrailerButton item={item} />
+                                    <FavoriteButton
+                                        item={item}
+                                        showFavoriteButton={
+                                            item.Type &&
+                                            config.itemPage?.favoriteButton?.includes(item.Type)
+                                        }
+                                    />
+                                    <WatchListButton
+                                        item={item}
+                                        showWatchlistButton={config.itemPage?.showWatchlistButton}
+                                    />
+                                    <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
+                                    <ItemDownloadButton
+                                        item={item}
+                                        showDownloadButton={config.itemPage?.showDownloadButton}
+                                    />
+                                    <MediaInfoDialog streams={item.MediaStreams || []} path={item.Path} />
+                                    {config.seerrUrl && item.ProviderIds?.Tmdb && (
+                                        <SeerrItemButton tmdbId={item.ProviderIds.Tmdb} mediaType="movie" />
+                                    )}
+                                    <ItemAdminButton item={item} showSubtitlesButton={true} />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex w-fit shrink-0 items-end justify-end">
+                            <RatingBadge rating={item.OfficialRating} />
+                        </div>
+                    </div>
             </div>
             <div className="pb-5 mx-auto w-full flex flex-col gap-5">
                 <Overview text={item.Overview || ''} />

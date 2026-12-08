@@ -117,9 +117,11 @@ const EpisodeComponent = memo(
                     <p className="mt-2 text-md line-clamp-1 text-ellipsis break-all">
                         {episode.Name || t('no_title')}
                     </p>
-                    <p className="mt-1 text-sm line-clamp-2 text-ellipsis text-muted-foreground">
-                        {episode.Overview}
-                    </p>
+                    {episode.Overview !== undefined && episode.Overview !== "" && (
+                        <p className="mt-1 text-sm line-clamp-2 text-ellipsis text-muted-foreground">
+                            {episode.Overview}
+                        </p>
+                    )}
                     <div className="flex flex-wrap items-center gap-2 mt-2">
                         {episode.IndexNumber !== undefined && (
                             <Badge variant={'outline'}>
@@ -152,11 +154,13 @@ EpisodeComponent.displayName = 'EpisodeComponent';
 
 const EpisodesGrid = memo(
     ({
+        itemId,
         seriesId,
         seasonId,
         title,
         seasonsLoading,
     }: {
+        itemId: string | null;
         seriesId: string | null;
         seasonId: string;
         title?: React.ReactNode;
@@ -190,7 +194,7 @@ const EpisodesGrid = memo(
             <div className="flex flex-col gap-4">
                 {title}
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-                    {episodes?.map((item) => (
+                    {episodes?.filter((item) => item.Id !== itemId).map((item) => (
                         <EpisodeComponent
                             key={item.Id}
                             episode={item}
@@ -208,11 +212,13 @@ EpisodesGrid.displayName = 'EpisodesGrid';
 
 const EpisodesRow = memo(
     ({
+        itemId,
         seriesId,
         seasonId,
         title,
         seasonsLoading,
     }: {
+        itemId: string | null;
         seriesId: string | null;
         seasonId: string;
         title?: React.ReactNode;
@@ -247,7 +253,7 @@ const EpisodesRow = memo(
             <SectionScroller
                 title={title}
                 items={
-                    episodes?.map((item) => (
+                    episodes?.filter((item)=> item.Id !== itemId).map((item) => (
                         <EpisodeComponent
                             key={item.Id}
                             episode={item}
@@ -265,21 +271,25 @@ const EpisodesRow = memo(
 EpisodesRow.displayName = 'EpisodesRow';
 
 const EpisodesDisplay = ({
+    itemId,
     seriesId,
     seasonId,
     title,
     seasonsLoading,
     episodeDisplay,
 }: {
+    itemId: string;
     seriesId: string | null;
     seasonId: string;
     title?: React.ReactNode;
     seasonsLoading?: boolean;
     episodeDisplay: EpisodeDisplay;
 }) => {
+    console.log(itemId);
     if (episodeDisplay === 'grid')
         return (
             <EpisodesGrid
+                itemId={itemId}
                 seasonId={seasonId}
                 seriesId={seriesId}
                 title={title}
@@ -289,6 +299,7 @@ const EpisodesDisplay = ({
     else
         return (
             <EpisodesRow
+                itemId={itemId}
                 seasonId={seasonId}
                 seriesId={seriesId}
                 title={title}
