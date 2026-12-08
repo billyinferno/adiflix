@@ -163,6 +163,7 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
 
                 <div className="flex flex-col gap-4">
                     <EpisodesDisplay
+                        itemId=''
                         title={
                             <div className="flex flex-wrap items-center gap-4">
                                 <h3 className="text-3xl font-bold">{t('episodes')}</h3>
