@@ -72,7 +72,7 @@ const MediaStreamsCard = ({
                     options={subtitleOptions}
                     selectedIndex={selectedSubtitleIndex}
                     onChange={onSubtitleChange}
-                    emptyLabel={t('no')}
+                    emptyLabel={t('off')}
                     allowEmpty
                 />
             </div>

@@ -105,16 +105,16 @@ const TrackSelectRow = ({
                         <button
                             type="button"
                             role="option"
-                            aria-selected={selectedIndex === null}
-                            onClick={() => handleSelect(null)}
+                            aria-selected={selectedIndex === -1}
+                            onClick={() => handleSelect(-1)}
                             className={`flex w-full items-center justify-between rounded-md px-2.5 py-2 text-left text-xs transition-colors ${
-                                selectedIndex === null
+                                selectedIndex === -1
                                     ? 'bg-white/10 font-semibold text-white'
                                     : 'text-zinc-300 hover:bg-white/5'
                             }`}
                         >
                             <span>{emptyLabel}</span>
-                            {selectedIndex === null && (
+                            {selectedIndex === -1 && (
                                 <Check className="size-3.5 text-white" />
                             )}
                         </button>

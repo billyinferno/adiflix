@@ -5,6 +5,7 @@ import {
     type UserConfiguration,
 } from '@jellyfin/sdk/lib/generated-client/models';
 import { useMemo, useState } from 'react';
+import { getLastAudioLanguage, getLastSubtitleLanguage, setLastAudioLanguage, setLastSubtitleLanguage } from './localstorageLastlanguage';
 
 export interface StreamTrackInfo {
     /** Actual Jellyfin MediaStream.Index (or fallback position if undefined) */
@@ -290,10 +291,21 @@ function formatSubtitleLabel(stream: MediaStream, fallbackIndex: number): string
 }
 
 export function getInitialAudioIndex(
+    item: BaseItemDto,
     audioTracks: StreamTrackInfo[],
     userConfiguration: UserConfiguration | undefined
 ): number | null {
     if (audioTracks.length === 0) return null;
+
+    // check if we have previous audio index selected or not?
+    const lastAudioIndex = getLastAudioLanguage(item.Id!);
+    if (lastAudioIndex) {
+        // check for audio tracks whether last audio index within audio tracks length
+        if (audioTracks.length >= lastAudioIndex)
+        {
+            return audioTracks[lastAudioIndex].index;
+        }
+    };
 
     const preferredLang = userConfiguration?.AudioLanguagePreference;
     if (preferredLang) {
@@ -310,12 +322,24 @@ export function getInitialAudioIndex(
 }
 
 export function getInitialSubtitleIndex(
+    item: BaseItemDto,
     subtitleTracks: StreamTrackInfo[],
     userConfiguration: UserConfiguration | undefined
 ): number | null {
     if (subtitleTracks.length === 0 || userConfiguration?.SubtitleMode === 'None') {
         return null;
     }
+
+    // check if we have have previous subtitle selected or not?
+    const lastSubtitle = getLastSubtitleLanguage(item.Id!);
+    if (lastSubtitle !== null) {
+        // check if subtitle tracks is within last subtitle index
+        if (subtitleTracks.length >= lastSubtitle)
+        {
+            // return last subtitle
+            return subtitleTracks[lastSubtitle].index;
+        }
+    };
 
     const preferredLang = userConfiguration?.SubtitleLanguagePreference;
     if (preferredLang) {
@@ -325,14 +349,18 @@ export function getInitialSubtitleIndex(
         if (langMatch) return langMatch.index;
     }
 
-    const englishMatch = subtitleTracks.find((track) =>
-        matchesPreferredLanguage(track.language, 'en')
-    );
-    if (englishMatch) return englishMatch.index;
-
     if (userConfiguration?.SubtitleMode === 'OnlyForced') {
         const forcedTrack = subtitleTracks.find((track) => track.isForced);
         if (forcedTrack) return forcedTrack.index;
+    }
+    
+    // check is subtitle mode is always, if we cannot get the default subtitle
+    // based on user prefered language, then default it to english.
+    if (userConfiguration?.SubtitleMode === 'Always') {
+        const englishMatch = subtitleTracks.find((track) =>
+            matchesPreferredLanguage(track.language, 'en')
+        );
+        if (englishMatch) return englishMatch.index;
     }
 
     if (
@@ -358,10 +386,9 @@ export function getStreamSummaries({ item }: { item: BaseItemDto }): MediaStream
     const subtitles: string[] = [];
     const audioTracks: StreamTrackInfo[] = [];
     const subtitleTracks: StreamTrackInfo[] = [];
+    let subtitleIndex = 0;
 
     streams.forEach((stream, arrayIdx) => {
-        const streamIndex = stream.Index ?? arrayIdx;
-
         if (stream.Type === MediaStreamType.Video) {
             const codec = stream.Codec?.toUpperCase();
             const res = stream.Height
@@ -387,7 +414,7 @@ export function getStreamSummaries({ item }: { item: BaseItemDto }): MediaStream
                 audio.push(label);
             }
             audioTracks.push({
-                index: streamIndex,
+                index: stream.Index!,
                 label,
                 language: stream.Language ?? null,
                 codec: stream.Codec ?? null,
@@ -408,9 +435,8 @@ export function getStreamSummaries({ item }: { item: BaseItemDto }): MediaStream
             if (!subtitles.includes(uniqueLabel)) {
                 subtitles.push(uniqueLabel);
             }
-
             subtitleTracks.push({
-                index: streamIndex,
+                index: subtitleIndex,
                 label: uniqueLabel,
                 language: stream.Language ?? null,
                 codec: stream.Codec ?? null,
@@ -419,6 +445,7 @@ export function getStreamSummaries({ item }: { item: BaseItemDto }): MediaStream
                 isExternal: Boolean(stream.IsExternal),
                 stream,
             });
+            subtitleIndex++;
         }
     });
 
@@ -452,13 +479,13 @@ export function useStreamTrackSelection(
     }, [item.Id, audioTracks, subtitleTracks, userConfiguration]);
 
     const defaultAudioIndex = useMemo(
-        () => getInitialAudioIndex(audioTracks, userConfiguration),
-        [audioTracks, userConfiguration]
+        () => getInitialAudioIndex(item, audioTracks, userConfiguration),
+        [item, audioTracks, userConfiguration]
     );
 
     const defaultSubtitleIndex = useMemo(
-        () => getInitialSubtitleIndex(subtitleTracks, userConfiguration),
-        [subtitleTracks, userConfiguration]
+        () => getInitialSubtitleIndex(item, subtitleTracks, userConfiguration),
+        [item, subtitleTracks, userConfiguration]
     );
 
     const [audioOverride, setAudioOverride] = useState<{
@@ -478,10 +505,16 @@ export function useStreamTrackSelection(
         subtitleOverride?.key === contextKey ? subtitleOverride.value : defaultSubtitleIndex;
 
     const setSelectedAudioIndex = (value: number | null) => {
+        if (value !== null) {
+            setLastAudioLanguage(item.Id!, value);
+        }
         setAudioOverride({ key: contextKey, value });
     };
-
+    
     const setSelectedSubtitleIndex = (value: number | null) => {
+        if (value !== null) {
+            setLastSubtitleLanguage(item.Id!, value);
+        }
         setSubtitleOverride({ key: contextKey, value });
     };
 
