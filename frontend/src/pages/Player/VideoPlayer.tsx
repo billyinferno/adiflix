@@ -129,6 +129,8 @@ const VideoPlayer = ({
     const assRendererRef = useRef<JASSUB | null>(null);
     const assVideoElRef = useRef<HTMLVideoElement | null>(null);
     const assSelectionGenRef = useRef(0);
+    const assSubUrlRef = useRef<string | null>(null);
+    const assFontsKeyRef = useRef('');
     const managedVttTracksRef = useRef<Record<number, ManagedVttTrack>>({});
     const onPlaybackErrorRef = useRef(onPlaybackError);
     const onReadyRef = useRef(onReady);
@@ -190,6 +192,8 @@ const VideoPlayer = ({
             assRendererRef.current?.destroy();
             assRendererRef.current = null;
             assVideoElRef.current = null;
+            assSubUrlRef.current = null;
+            assFontsKeyRef.current = '';
             managedVttTracksRef.current = {};
 
             if (playerRef.current && !playerRef.current.isDisposed()) {
@@ -228,10 +232,13 @@ const VideoPlayer = ({
             return;
         }
 
+        const isAudioSwitch = pendingAudioSwitchSeekRef.current !== null;
+        const shouldAutoplay = !isAudioSwitch || !player.paused();
+
         let seekTo: number | null = null;
         let isResumeSeek = false;
 
-        if (pendingAudioSwitchSeekRef.current !== null) {
+        if (isAudioSwitch) {
             seekTo = pendingAudioSwitchSeekRef.current;
             pendingAudioSwitchSeekRef.current = null;
         } else if (!hasSeekedRef.current && startTicksRef.current > 0) {
@@ -245,15 +252,16 @@ const VideoPlayer = ({
         if (seekTo !== null) {
             const target = seekTo;
             let didSeek = false;
+            let hasLoadedNewMetadata = false;
 
             const cleanupSeekListeners = () => {
-                player.off('loadedmetadata', performInitialSeek);
+                player.off('loadedmetadata', handleLoadedMetadata);
                 player.off('durationchange', performInitialSeek);
                 player.off('canplay', performInitialSeek);
             };
 
             const performInitialSeek = () => {
-                if (didSeek || player.isDisposed()) return;
+                if (didSeek || !hasLoadedNewMetadata || player.isDisposed()) return;
 
                 if (!seekToValidPosition(player, target)) {
                     return;
@@ -264,23 +272,26 @@ const VideoPlayer = ({
                     hasSeekedRef.current = true;
                 }
                 cleanupSeekListeners();
-                attemptAutoplay(player);
+                if (shouldAutoplay) {
+                    attemptAutoplay(player);
+                }
             };
 
-            performInitialSeek();
+            const handleLoadedMetadata = () => {
+                hasLoadedNewMetadata = true;
+                performInitialSeek();
+            };
 
-            if (!didSeek) {
-                player.on('loadedmetadata', performInitialSeek);
-                player.on('durationchange', performInitialSeek);
-                player.on('canplay', performInitialSeek);
+            player.on('loadedmetadata', handleLoadedMetadata);
+            player.on('durationchange', performInitialSeek);
+            player.on('canplay', performInitialSeek);
 
-                return cleanupSeekListeners;
-            }
-
-            return;
+            return cleanupSeekListeners;
         }
 
-        attemptAutoplay(player);
+        if (shouldAutoplay) {
+            attemptAutoplay(player);
+        }
     }, [src, srcType, pendingAudioSwitchSeekRef]);
 
     // 3A. Register/cleanup WebVTT tracks ONLY when `subtitles` or `src` changes
@@ -374,16 +385,21 @@ const VideoPlayer = ({
         const player = playerRef.current;
         const generation = ++assSelectionGenRef.current;
 
+        const destroyAssRenderer = () => {
+            if (!assRendererRef.current) return;
+            assRendererRef.current.destroy();
+            assRendererRef.current = null;
+            assVideoElRef.current = null;
+            assSubUrlRef.current = null;
+            assFontsKeyRef.current = '';
+        };
+
         const activeTrack =
             subtitleTrackIndex !== null ? (subtitles?.[subtitleTrackIndex] ?? null) : null;
         const needsAss = Boolean(src && activeTrack && activeTrack.format === 'ass');
 
         if (!src || !needsAss) {
-            if (assRendererRef.current) {
-                assRendererRef.current.destroy();
-                assRendererRef.current = null;
-                assVideoElRef.current = null;
-            }
+            destroyAssRenderer();
             return;
         }
 
@@ -391,10 +407,10 @@ const VideoPlayer = ({
         if (!videoEl || !activeTrack) return;
 
         if (assRendererRef.current && assVideoElRef.current !== videoEl) {
-            assRendererRef.current.destroy();
-            assRendererRef.current = null;
-            assVideoElRef.current = null;
+            destroyAssRenderer();
         }
+
+        const fontsKey = (subtitleFonts ?? []).join('|');
 
         if (!assRendererRef.current) {
             const renderer = new JASSUB({
@@ -404,33 +420,50 @@ const VideoPlayer = ({
             });
             assRendererRef.current = renderer;
             assVideoElRef.current = videoEl;
+            assSubUrlRef.current = activeTrack.src;
+            assFontsKeyRef.current = fontsKey;
 
-            renderer.ready
-                .then(() => {
-                    if (
-                        assRendererRef.current !== renderer ||
-                        assSelectionGenRef.current === generation
-                    ) {
-                        return;
-                    }
-                    renderer.renderer.freeTrack();
-                })
-                .catch((error) => console.error('Error initializing ASS subtitles:', error));
-
+            renderer.ready.catch((error) => console.error('Error initializing ASS subtitles:', error));
             return;
         }
 
         const renderer = assRendererRef.current;
+        const urlChanged = assSubUrlRef.current !== activeTrack.src;
+        const fontsChanged = assFontsKeyRef.current !== fontsKey;
+
+        if (!urlChanged && !fontsChanged) return;
+
         renderer.ready
-            .then(() => {
+            .then(async () => {
                 if (
                     assRendererRef.current !== renderer ||
-                    assSelectionGenRef.current === generation
+                    assSelectionGenRef.current !== generation
                 ) {
                     return;
                 }
 
-                renderer.renderer.setTrackByUrl(activeTrack.src);
+                if (fontsChanged) {
+                    if (subtitleFonts?.length) {
+                        try {
+                            await renderer.renderer.addFonts(subtitleFonts);
+                        } catch (error) {
+                            console.warn('Error loading ASS subtitle fonts:', error);
+                        }
+                    }
+                    assFontsKeyRef.current = fontsKey;
+                }
+
+                if (
+                    assRendererRef.current !== renderer ||
+                    assSelectionGenRef.current !== generation
+                ) {
+                    return;
+                }
+
+                if (urlChanged) {
+                    await renderer.renderer.setTrackByUrl(activeTrack.src);
+                    assSubUrlRef.current = activeTrack.src;
+                }
             })
             .catch((error) => console.error('Error updating ASS subtitles:', error));
     }, [src, subtitleTrackIndex, subtitles, subtitleFonts]);
