@@ -390,21 +390,26 @@ export function getStreamSummaries({ item }: { item: BaseItemDto }): MediaStream
 
     streams.forEach((stream, arrayIdx) => {
         if (stream.Type === MediaStreamType.Video) {
-            const codec = stream.Codec?.toUpperCase();
-            const res = stream.Height
-                ? stream.Height >= 2160
-                    ? '4K'
-                    : stream.Height >= 1080
-                      ? '1080p'
-                      : `${stream.Height}p`
-                : undefined;
-            const range =
-                stream.VideoRangeType && stream.VideoRangeType !== 'SDR'
-                    ? stream.VideoRangeType
+            if (stream.DisplayTitle) {
+                video.push(stream.DisplayTitle);
+            }
+            else {
+                const codec = stream.Codec?.toUpperCase();
+                const res = stream.Height
+                    ? stream.Height >= 2160
+                        ? '4K'
+                        : stream.Height >= 1080
+                          ? '1080p'
+                          : `${stream.Height}p`
                     : undefined;
-            const label = [res, codec, range].filter(Boolean).join(' · ') || stream.DisplayTitle;
-            if (label && !video.includes(label)) {
-                video.push(label);
+                const range =
+                    stream.VideoRangeType && stream.VideoRangeType !== 'SDR'
+                        ? stream.VideoRangeType
+                        : undefined;
+                const label = [res, codec, range].filter(Boolean).join(' · ') || stream.DisplayTitle;
+                if (label && !video.includes(label)) {
+                    video.push(label);
+                }
             }
         }
 
