@@ -104,7 +104,7 @@ const MediaBar = ({
                 className="absolute inset-x-0 top-0 -z-10 pointer-events-none"
                 style={{ height: 'calc(100% + 10rem)' }}
             >
-                {mediabarItems?.map((item, i) => (
+                {mediabarItems?.filter((media) => (media.BackdropImageTags!.length > 0)).map((item, i) => (
                     <div
                         key={item.Id}
                         className="absolute inset-0 transition-opacity duration-700"
