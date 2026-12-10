@@ -42,7 +42,7 @@ const SourcePickerButton = ({
 
     return (
         <ButtonGroup className="relative inline-flex">
-            <Button className={hasMultipleSources ? 'rounded-r-none w-min bg-adiflix hover:bg-adiflix/75 text-white' : 'w-min bg-adiflix hover:bg-adiflix/75 text-white'} asChild>
+            <Button className={hasMultipleSources ? 'rounded-r-none w-min bg-adiflix hover:bg-adiflix/75 text-white font-semibold' : 'w-min bg-adiflix hover:bg-adiflix/75 text-white font-semibold'} asChild>
                 <Link
                     to={buildPlayerUrl(
                         selectedSource?.Id ?? itemId,
