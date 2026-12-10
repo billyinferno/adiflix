@@ -3,7 +3,7 @@ import { type BaseItemDto, type UserConfiguration } from '@jellyfin/sdk/lib/gene
 import BaseMediaPage from './BaseMediaPage';
 import { Dot, ImageOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getPrimaryImageUrl, getThumbUrl } from '@pelagica/core';
+import { getPrimaryImageUrl, getThumbUrl, useEpisodes } from '@pelagica/core';
 import DetailBadges from './DetailBadges';
 import { useState } from 'react';
 import { useSeasons } from '@pelagica/core';
@@ -51,6 +51,15 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
               seasons[0]?.Id ||
               ''
             : '');
+    
+    const {
+        data: episodes,
+        isLoading: isLoadingEpisodes,
+        error: isErrorEpisodes,
+    } = useEpisodes(
+        item.Id || null,
+        effectiveSelectedSeason
+    );
 
     const watched = item.UserData?.PlaybackPositionTicks ?? 0;
     const runtime = item.RunTimeTicks ?? 0;
@@ -213,7 +222,7 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
                                 <Select
                                     value={effectiveSelectedSeason || ''}
                                     onValueChange={(value) => setSelectedSeason(value || null)}
-                                    disabled={isLoadingSeasons || !seasons || seasons.length === 0}
+                                    disabled={isLoadingSeasons || isLoadingEpisodes || !seasons || seasons.length === 0}
                                 >
                                     <SelectTrigger>
                                         <SelectValue placeholder={t('select_season')} />
@@ -235,9 +244,9 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
                             )}
                         </div>
                     }
-                    seasonsLoading={isLoadingSeasons}
-                    seriesId={item.SeriesId || null}
-                    seasonId={effectiveSelectedSeason}
+                    episodes={episodes}
+                    episodesLoading={isLoadingEpisodes}
+                    episodesError={isErrorEpisodes}
                     episodeDisplay={config.itemPage?.episodeDisplay || 'row'}
                 />
 

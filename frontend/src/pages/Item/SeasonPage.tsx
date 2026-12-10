@@ -18,7 +18,7 @@ import PeopleRow from './PeopleRow';
 import FavoriteButton from '../../components/FavoriteButton';
 import { Skeleton } from '@/components/ui/skeleton';
 import ItemAdminButton from '@/components/ItemAdminButton';
-import { ImageOff } from 'lucide-react';
+import { ImageOff, Play } from 'lucide-react';
 import { getUserId } from '@pelagica/core';
 import PlayStateButton from '../../components/PlayStateButton';
 import { useUpcomingEpisodes } from '@pelagica/core';
@@ -26,8 +26,10 @@ import UpcomingEpisodeComponent from './UpcomingEpisodeComponent';
 import { getLogoUrl } from '@pelagica/core';
 import ItemMetadataBadges from './ItemMetadataBadges';
 import Overview from './Overview';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import JellyfinItemKindIcon from '../../components/JellyfinItemKindIcon';
+import { buildPlayerUrl } from '@/utils/playerUrl';
+import { Button } from '@/components/ui/button';
 
 interface SeasonPageProps {
     item: BaseItemDto;
@@ -35,6 +37,7 @@ interface SeasonPageProps {
 }
 
 const SeasonPage = ({ item, config }: SeasonPageProps) => {
+    const location = useLocation();
     const { t } = useTranslation('item');
     const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
     const { data: seasons, isLoading: isLoadingSeasons } = useSeasons(item.SeriesId || '');
@@ -50,6 +53,15 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
             ? seasons.find((s) => s.IndexNumber === item.IndexNumber)?.Id || seasons[0]?.Id || ''
             : '');
     
+    const {
+        data: episodes,
+        isLoading: isLoadingEpisodes,
+        error: episodesError,
+    } = useEpisodes(item.SeriesId || '', effectiveSelectedSeason || undefined);
+
+    const isImageAvailable = item.ImageTags!['Primary'] !== undefined;
+    console.log(isImageAvailable);
+
     const existingEpisodeIds = new Set(firstSeasonEpisodes?.map((episode) => episode.Id));
     const filterUpcomingEpisodes = upcomingEpisodes?.filter((episode) => !existingEpisodeIds.has(episode.Id));
         
@@ -64,33 +76,34 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
                 <div className="flex flex-col lg:flex-row gap-8 lg:gap-12 items-start relative z-10 w-full">
                     {/* Poster */}
                     <div className="w-48 sm:w-64 md:w-72 lg:w-80 shrink-0 mx-auto lg:mx-0">
+                        {isImageAvailable && (
                         <div className="relative aspect-2/3 w-full rounded-xl overflow-hidden shadow-2xl shadow-black/85 border border-white/10 bg-muted flex items-center justify-center">
                             {!posterFailed ? (
                                 <>
                                     <Skeleton className="absolute inset-0 w-full h-full rounded-xl" />
-
-                                    <img
-                                        src={getPrimaryImageUrl(
-                                            item.Id || '',
-                                            { width: 640, height: 960 },
-                                            item.ImageTags?.Primary
-                                        )}
-                                        alt={item.Name + ' Primary'}
-                                        className={[
-                                            'object-cover rounded-xl w-full h-full relative z-10',
-                                            'transition-[filter,opacity] duration-700 ease-out',
-                                            isPosterLoaded
-                                                ? 'blur-0 opacity-100'
-                                                : 'blur-md opacity-0',
-                                        ].join(' ')}
-                                        onLoad={() => setIsPosterLoaded(true)}
-                                        onError={() => setPosterFailed(true)}
-                                    />
+                                        <img
+                                            src={getPrimaryImageUrl(
+                                                item.Id || '',
+                                                { width: 640, height: 960 },
+                                                item.ImageTags?.Primary
+                                            )}
+                                            alt={item.Name + ' Primary'}
+                                            className={[
+                                                'object-cover rounded-xl w-full h-full relative z-10',
+                                                'transition-[filter,opacity] duration-700 ease-out',
+                                                isPosterLoaded
+                                                    ? 'blur-0 opacity-100'
+                                                    : 'blur-md opacity-0',
+                                            ].join(' ')}
+                                            onLoad={() => setIsPosterLoaded(true)}
+                                            onError={() => setPosterFailed(true)}
+                                        />
                                 </>
                             ) : (
                                 <ImageOff className="text-muted-foreground w-12 h-12" />
                             )}
                         </div>
+                        )}
                     </div>
 
                     {/* Details */}
@@ -133,7 +146,26 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
                                     config.itemPage?.favoriteButton?.includes(item.Type)
                                 }
                             />
-
+                            {(episodes && episodes!.length > 0 && (
+                                <Button
+                                    className="w-fit bg-adiflix hover:bg-adiflix/90 text-white font-semibold px-4 py-2 shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 ease-out"
+                                    asChild
+                                >
+                                    <Link
+                                        to={buildPlayerUrl(
+                                            episodes[0].Id!,
+                                            location.pathname + location.search
+                                        )}
+                                    >
+                                        <Play />
+                                        {t('play_episode', {
+                                            season: String(episodes[0].ParentIndexNumber).padStart(2, '0'),
+                                            episode: String(episodes[0].IndexNumber).padStart(2, '0'),
+                                        })} 
+                                    </Link>
+                                </Button>
+                            ))}
+                            
                             <PlayStateButton itemId={item.Id || ''} userId={getUserId() || ''} />
 
                             <ItemAdminButton item={item} />
@@ -191,9 +223,9 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
                                 )}
                             </div>
                         }
-                        seasonsLoading={isLoadingSeasons}
-                        seriesId={item.SeriesId || null}
-                        seasonId={effectiveSelectedSeason}
+                        episodes={episodes}
+                        episodesLoading={isLoadingEpisodes}
+                        episodesError={episodesError}
                         episodeDisplay={config.itemPage?.episodeDisplay || 'row'}
                     />
                 </div>

@@ -2,7 +2,6 @@ import SectionScroller from '@/components/SectionScroller';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { EpisodeDisplay } from '@pelagica/core';
-import { useEpisodes } from '@pelagica/core';
 import { getPrimaryImageUrl, getThumbUrl } from '@pelagica/core';
 import { ticksToReadableTime } from '@pelagica/core';
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
@@ -102,6 +101,28 @@ const EpisodeComponent = memo(
                                         {ticksToReadableTime(episode.RunTimeTicks)}
                                     </Badge>
                                 )}
+                                <div className="flex absolute bottom-2 left-2 gap-1">
+                                    {episode.IndexNumber !== undefined && (
+                                        <Badge className="bg-black/70 text-white">
+                                            S{String(episode.ParentIndexNumber).padStart(2, '0')} E{String(episode.IndexNumber).padStart(2, '0')}
+                                        </Badge>
+                                    )}
+                                    {episode.CommunityRating !== undefined && (
+                                        <Badge className="bg-black/70 text-white">
+                                            <Star fill="var(--color-mystar)" color="var(--color-mystar)" size={14} />
+                                            {episode.CommunityRating?.toFixed(1)}
+                                        </Badge>
+                                    )}
+                                    {episode.PremiereDate && (
+                                        <Badge className="bg-black/70 text-white">
+                                            {new Date(episode.PremiereDate).toLocaleDateString(undefined, {
+                                                year: 'numeric',
+                                                month: 'long',
+                                                day: 'numeric',
+                                            })}
+                                        </Badge>
+                                    )}
+                                </div>
                                 <div className="absolute inset-0 rounded-md pointer-events-none poster-card-outline z-20" />
                             </div>
                         )}
@@ -122,28 +143,6 @@ const EpisodeComponent = memo(
                             {episode.Overview}
                         </p>
                     )}
-                    <div className="flex flex-wrap items-center gap-2 mt-2">
-                        {episode.IndexNumber !== undefined && (
-                            <Badge variant={'outline'}>
-                                S{String(episode.ParentIndexNumber).padStart(2, '0')} E{String(episode.IndexNumber).padStart(2, '0')}
-                            </Badge>
-                        )}
-                        {episode.CommunityRating !== undefined && (
-                            <Badge variant={'outline'}>
-                                <Star fill="var(--color-mystar)" color="var(--color-mystar)" size={14} />
-                                {episode.CommunityRating?.toFixed(1)}
-                            </Badge>
-                        )}
-                        {episode.PremiereDate && (
-                            <Badge variant={'outline'}>
-                                {new Date(episode.PremiereDate).toLocaleDateString(undefined, {
-                                    year: 'numeric',
-                                    month: 'long',
-                                    day: 'numeric',
-                                })}
-                            </Badge>
-                        )}
-                    </div>
                 </Link>
             </GeneralItemContextMenu>
         );
@@ -155,45 +154,20 @@ EpisodeComponent.displayName = 'EpisodeComponent';
 const EpisodesGrid = memo(
     ({
         itemId,
-        seriesId,
-        seasonId,
         title,
-        seasonsLoading,
+        episodes,
     }: {
         itemId: string | null;
-        seriesId: string | null;
-        seasonId: string;
         title?: React.ReactNode;
-        seasonsLoading?: boolean;
+        episodes?: BaseItemDto[];
     }) => {
         const navigate = useNavigate();
         const location = useLocation();
-        const { data: episodes, isLoading, error } = useEpisodes(seriesId, seasonId);
-
-        if (isLoading || seasonsLoading) {
-            return (
-                <div className="flex flex-col gap-4">
-                    {title}
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                        {Array.from({ length: 12 }, (_, i) => (
-                            <div key={i} className="group animate-pulse">
-                                <Skeleton className="w-full aspect-video rounded-md" />
-                                <Skeleton className="mt-2 h-4 w-3/4 rounded-md" />
-                            </div>
-                        ))}
-                    </div>
-                </div>
-            );
-        }
-
-        if (error) {
-            return <p>Error loading episodes: {(error as Error).message}</p>;
-        }
 
         return (
             <div className="flex flex-col gap-4">
                 {title}
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
                     {episodes?.filter((item) => item.Id !== itemId).map((item) => (
                         <EpisodeComponent
                             key={item.Id}
@@ -213,41 +187,15 @@ EpisodesGrid.displayName = 'EpisodesGrid';
 const EpisodesRow = memo(
     ({
         itemId,
-        seriesId,
-        seasonId,
         title,
-        seasonsLoading,
+        episodes,
     }: {
         itemId: string | null;
-        seriesId: string | null;
-        seasonId: string;
         title?: React.ReactNode;
-        seasonsLoading?: boolean;
+        episodes?: BaseItemDto[];
     }) => {
         const navigate = useNavigate();
         const location = useLocation();
-        const { data: episodes, isLoading, error } = useEpisodes(seriesId, seasonId);
-
-        if (isLoading || seasonsLoading) {
-            return (
-                <SectionScroller
-                    title={title}
-                    items={Array.from({ length: 10 }, (_, i) => (
-                        <div
-                            key={i}
-                            className="group min-w-48 lg:min-w-64 2xl:min-w-80 animate-pulse"
-                        >
-                            <Skeleton className="w-full aspect-video rounded-md" />
-                            <Skeleton className="mt-2 h-4 w-3/4 rounded-md" />
-                        </div>
-                    ))}
-                />
-            );
-        }
-
-        if (error) {
-            return <p>Error loading episodes: {(error as Error).message}</p>;
-        }
 
         return (
             <SectionScroller
@@ -272,40 +220,74 @@ EpisodesRow.displayName = 'EpisodesRow';
 
 const EpisodesDisplay = ({
     itemId,
-    seriesId,
-    seasonId,
     title,
-    seasonsLoading,
+    episodes,
+    episodesLoading,
+    episodesError,
     episodeDisplay,
 }: {
     itemId: string;
-    seriesId: string | null;
-    seasonId: string;
     title?: React.ReactNode;
-    seasonsLoading?: boolean;
+    episodes?: BaseItemDto[];
+    episodesLoading?: boolean;
+    episodesError?: Error | null;
     episodeDisplay: EpisodeDisplay;
 }) => {
-    console.log(itemId);
-    if (episodeDisplay === 'grid')
-        return (
-            <EpisodesGrid
-                itemId={itemId}
-                seasonId={seasonId}
-                seriesId={seriesId}
-                title={title}
-                seasonsLoading={seasonsLoading}
-            />
-        );
-    else
-        return (
-            <EpisodesRow
-                itemId={itemId}
-                seasonId={seasonId}
-                seriesId={seriesId}
-                title={title}
-                seasonsLoading={seasonsLoading}
-            />
-        );
+    if (episodesError) {
+        return <p>Error loading episodes: {(episodesError as Error).message}</p>;
+    }
+
+    if (episodesLoading) {
+        if (episodeDisplay === 'grid') {
+            return (
+                <div className="flex flex-col gap-4">
+                    {title}
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 xl2:grid-cols-5 gap-4">
+                        {Array.from({ length: 12 }, (_, i) => (
+                            <div key={i} className="group animate-pulse">
+                                <Skeleton className="w-full aspect-video rounded-md" />
+                                <Skeleton className="mt-2 h-4 w-3/4 rounded-md" />
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            );
+        }
+        else {
+            return (
+                <SectionScroller
+                    title={title}
+                    items={Array.from({ length: 10 }, (_, i) => (
+                        <div
+                            key={i}
+                            className="group min-w-48 lg:min-w-64 2xl:min-w-80 animate-pulse"
+                        >
+                            <Skeleton className="w-full aspect-video rounded-md" />
+                            <Skeleton className="mt-2 h-4 w-3/4 rounded-md" />
+                        </div>
+                    ))}
+                />
+            );
+        }
+    }
+    else {
+        if (episodeDisplay === 'grid')
+            return (
+                <EpisodesGrid
+                    itemId={itemId}
+                    title={title}
+                    episodes={episodes}
+                />
+            );
+        else
+            return (
+                <EpisodesRow
+                    itemId={itemId}
+                    title={title}
+                    episodes={episodes}
+                />
+            );
+    }
 };
 
 export default EpisodesDisplay;

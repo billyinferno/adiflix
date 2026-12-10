@@ -11,13 +11,22 @@ const SeasonCard = memo(({ season }: { season: BaseItemDto }) => {
     const { t } = useTranslation(['item', 'common']);
     const [imageError, setImageError] = useState(false);
 
+    // let's check if we got image tags for primary here or not?
+    let itemId = season.Id!;
+    if (season.ImageTags!['Primary'] === undefined)
+    {
+        // instead using the actual season image
+        // use series ID image as we don't have any image for this season
+        itemId = season.SeriesId!;
+    }
+
     return (
         <Link to={`/item/${season.Id}`} key={season.Id} className="group">
             <div className="relative w-full aspect-2/3 rounded-md overflow-hidden bg-muted">
                 {!imageError ? (
                     <img
                         src={getPrimaryImageUrl(
-                            season.Id!,
+                            itemId,
                             { width: 300, height: 450 },
                             season.ImageTags?.Primary
                         )}

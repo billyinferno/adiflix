@@ -1,8 +1,12 @@
 import { Button } from '@/components/ui/button';
 import { useSeasons } from '@pelagica/core';
 import {
-    getLogoUrl
+    getLogoUrl,
+    getUserId,
+    useEpisodes,
+    useUpcomingEpisodes,
 } from '@pelagica/core';
+import type { AppConfig } from '@pelagica/core';
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import {
     Play
@@ -17,24 +21,20 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { useEpisodes } from '@pelagica/core';
 import { useTranslation } from 'react-i18next';
 import PeopleRow from './PeopleRow';
 import BaseMediaPage from './BaseMediaPage';
 import CollectionRows from './CollectionRows';
 import MoreLikeThisRow from './MoreLikeThisRow';
 import SeerRecommendationsRow from './SeerrRecommendationsRow';
-import { type AppConfig } from '@pelagica/core';
 import DetailBadges from './DetailBadges';
 import EpisodesDisplay from './EpisodesDisplay';
 import SeasonsDisplay from './SeasonsDisplay';
 import FavoriteButton from '../../components/FavoriteButton';
 import WatchListButton from '../../components/WatchlistButton';
 import PlayStateButton from '../../components/PlayStateButton';
-import { getUserId } from '@pelagica/core';
 import ItemAdminButton from '@/components/ItemAdminButton';
 import SeerrItemButton from '@/components/SeerrItemButton';
-import { useUpcomingEpisodes } from '@pelagica/core';
 import UpcomingEpisodeComponent from './UpcomingEpisodeComponent';
 import ItemMetadataBadges from './ItemMetadataBadges';
 import Overview from './Overview';
@@ -57,18 +57,35 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
     const hasMultipleSeasons = seasons ? seasons.length > 1 : (item.ChildCount ?? 0) !== 1;
     const showSeasonsView = config.itemPage?.seriesView === 'seasons' && hasMultipleSeasons;
 
-    const effectiveSelectedSeason =
-        selectedSeason ||
-        (seasons && seasons.length > 0
-            ? seasons.find((s) => s.IndexNumber === 1)?.Id || seasons[0]?.Id || ''
-            : '');
-
     const firstSeasonId =
         seasons && seasons.length > 0
             ? seasons.find((s) => s.IndexNumber === 1)?.Id || seasons[0]?.Id
             : undefined;
+    
+    const effectiveSelectedSeason = selectedSeason || firstSeasonId || '';
+
     const { data: firstSeasonEpisodes } = useEpisodes(item.Id || null, firstSeasonId);
 
+    const shouldFetchSelectedSeasonEpisodes =
+        !showSeasonsView &&
+        Boolean(effectiveSelectedSeason) &&
+        effectiveSelectedSeason !== firstSeasonId;
+
+    const {
+        data: selectedSeasonEpisodes,
+        isLoading: isLoadingSelectedSeasonEpisodes,
+        error: selectedSeasonEpisodesError,
+    } = useEpisodes(
+        item.Id || null,
+        shouldFetchSelectedSeasonEpisodes ? effectiveSelectedSeason : undefined
+    );
+
+    const activeSeasonEpisodes =
+        effectiveSelectedSeason === firstSeasonId ? firstSeasonEpisodes : selectedSeasonEpisodes;
+    const activeSeasonEpisodesLoading =
+        effectiveSelectedSeason === firstSeasonId ? false : isLoadingSelectedSeasonEpisodes;
+    const activeSeasonEpisodesError =
+        effectiveSelectedSeason === firstSeasonId ? undefined : selectedSeasonEpisodesError;
     const episodeToContinue =
         firstSeasonEpisodes?.find(
             (ep) => !ep.UserData?.Played || (ep.UserData?.PlaybackPositionTicks ?? 0) > 0
@@ -253,7 +270,6 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
             </div>
             
             <div className="pb-12 mx-auto w-full flex flex-col gap-12">
-
                 {filterUpcomingEpisodes && filterUpcomingEpisodes.length > 0 && (
                     <div className="flex flex-col gap-4">
                         <h3 className="text-3xl font-bold">{t('upcoming_episodes')}</h3>
@@ -277,7 +293,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                         />
                     ) : (
                         <EpisodesDisplay
-                            itemId=''
+                            itemId=""
                             title={
                                 <div className="flex flex-wrap items-center gap-4">
                                     <h3 className="text-3xl font-bold">{t('episodes')}</h3>
@@ -306,9 +322,9 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                                     )}
                                 </div>
                             }
-                            seasonsLoading={isLoading}
-                            seriesId={item.Id || null}
-                            seasonId={effectiveSelectedSeason}
+                            episodes={activeSeasonEpisodes}
+                            episodesLoading={activeSeasonEpisodesLoading}
+                            episodesError={activeSeasonEpisodesError}
                             episodeDisplay={config.itemPage?.episodeDisplay || 'row'}
                         />
                     )}
