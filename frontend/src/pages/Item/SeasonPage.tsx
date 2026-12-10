@@ -59,8 +59,12 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
         error: episodesError,
     } = useEpisodes(item.SeriesId || '', effectiveSelectedSeason || undefined);
 
+    const episodeToContinue =
+        episodes?.find(
+            (ep) => !ep.UserData?.Played || (ep.UserData?.PlaybackPositionTicks ?? 0) > 0
+        ) || episodes?.[0];
+
     const isImageAvailable = item.ImageTags!['Primary'] !== undefined;
-    console.log(isImageAvailable);
 
     const existingEpisodeIds = new Set(firstSeasonEpisodes?.map((episode) => episode.Id));
     const filterUpcomingEpisodes = upcomingEpisodes?.filter((episode) => !existingEpisodeIds.has(episode.Id));
@@ -146,23 +150,33 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
                                     config.itemPage?.favoriteButton?.includes(item.Type)
                                 }
                             />
-                            {(episodes && episodes!.length > 0 && (
+                            {(episodeToContinue ? (
                                 <Button
                                     className="w-fit bg-adiflix hover:bg-adiflix/90 text-white font-semibold px-4 py-2 shadow-lg hover:scale-105 active:scale-95 transition-transform duration-200 ease-out"
                                     asChild
                                 >
                                     <Link
                                         to={buildPlayerUrl(
-                                            episodes[0].Id!,
+                                            episodeToContinue.Id!,
                                             location.pathname + location.search
                                         )}
                                     >
                                         <Play />
-                                        {t('play_episode', {
-                                            season: String(episodes[0].ParentIndexNumber).padStart(2, '0'),
-                                            episode: String(episodes[0].IndexNumber).padStart(2, '0'),
-                                        })} 
+                                        {episodeToContinue.UserData?.PlaybackPositionTicks
+                                            ? t('continue_episode', {
+                                                season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
+                                            })
+                                            : t('play_episode', {
+                                                season: String(episodeToContinue.ParentIndexNumber).padStart(2, '0'),
+                                                episode: String(episodeToContinue.IndexNumber).padStart(2, '0'),
+                                            })}
                                     </Link>
+                                </Button>
+                            ) : (
+                                <Button className="w-fit" disabled>
+                                    <Play />
+                                    {t('loading')}
                                 </Button>
                             ))}
                             
