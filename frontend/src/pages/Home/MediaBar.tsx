@@ -104,7 +104,7 @@ const MediaBar = ({
                 className="absolute inset-x-0 top-0 -z-10 pointer-events-none"
                 style={{ height: 'calc(100% + 10rem)' }}
             >
-                {mediabarItems?.filter((media) => (media.BackdropImageTags!.length > 0)).map((item, i) => (
+                {mediabarItems && mediabarItems?.filter((media) => (media.BackdropImageTags!.length > 0)).map((item, i) => (
                     <div
                         key={item.Id}
                         className="absolute inset-0 transition-opacity duration-700"
@@ -154,7 +154,7 @@ const MediaBar = ({
                         </CarouselItem>
                     )}
                     {mediabarItems &&
-                        mediabarItems.map((item) => (
+                        mediabarItems.filter((media) => (media.BackdropImageTags!.length > 0)).map((item) => (
                             <CarouselItem key={item.Id}>
                                 <div className={`flex h-full w-full flex-col justify-between gap-4 py-6 ${outerSize}`}>
                                     <div className="flex w-full h-full items-stretch px-6 sm:px-12 pt-18 pb-6 relative z-10">
