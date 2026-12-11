@@ -64,7 +64,7 @@ import {
 } from '@/components/ui/command';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { useCurrentUser } from '@pelagica/core';
+import { useAppNavigation, useCurrentUser } from '@pelagica/core';
 import { useUserViews } from '@pelagica/core';
 import { useConfig } from '@pelagica/core';
 import { useTheme } from '@/components/theme-provider';
@@ -712,7 +712,6 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
     const { theme } = useTheme();
     const effectiveTheme = getEffectiveTheme(theme);
     const [scrolled, setScrolled] = useState(false);
-    const navigate = useNavigate();
     const isDesktop = isDesktopApp();
     const isWindowsOrLinux = isDesktop && !isMacOS();
     const [isMaximised, setIsMaximised] = useState(false);
@@ -763,14 +762,8 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
         ) ?? [];
 
     const validLinks = config?.links?.filter((l) => l.url && l.text) ?? [];
-
-    const goback = () => {
-        navigate(-1);
-    };
-
-    const goforward = () => {
-        navigate(1);
-    };
+    
+    const { goback, goforward } = useAppNavigation();
 
     return (
         <header

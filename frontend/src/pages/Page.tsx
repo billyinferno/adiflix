@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { type PropsWithChildren, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useCurrentUser } from '@pelagica/core';
+import { useCurrentUser, useTrackNavigation } from '@pelagica/core';
 import { PageBackgroundProvider } from '@/context/PageBackgroundProvider';
 import { usePageBackground } from '@/hooks/usePageBackground';
 import MusicPlayerBar from '@/components/MusicPlayerBar';
@@ -47,6 +47,7 @@ const PageContent = ({
     const { isLoading, isError, data: user } = useCurrentUser();
     const { background } = usePageBackground();
     const [showLoader, setShowLoader] = useState(true);
+    useTrackNavigation();
 
     useEffect(() => {
         if (title) document.title = title;
