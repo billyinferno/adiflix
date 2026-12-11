@@ -5,7 +5,7 @@
     "display": "standalone",
     "categories": ["entertainment", "video", "movies", "tv"],
     "start_url": "__BASE_PATH__/",
-    "version": "4.17.0-20261210",
+    "version": "4.17.0-20261211",
     "icons": [
         {
             "src": "__BASE_PATH__/favicons/favicon-192x192.png",
