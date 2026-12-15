@@ -22,8 +22,8 @@ import {
     Moon,
     Pencil,
     Search,
-    Settings,
     Settings2,
+    ShieldUser,
     Square,
     Sun,
     Telescope,
@@ -68,10 +68,8 @@ import { useAppNavigation, useCurrentUser } from '@pelagica/core';
 import { useUserViews } from '@pelagica/core';
 import { useConfig } from '@pelagica/core';
 import { useTheme } from '@/components/theme-provider';
-import { getEffectiveTheme } from '@/utils/effectiveTheme';
 import { logout } from '@pelagica/core';
 import { getUserProfileImageUrl } from '@pelagica/core';
-import { withBasePath } from '@pelagica/core';
 import { SUPPORTED_LIBRARY_COLLECTION_TYPES } from '../utils/itemTypes';
 import { DynamicIcon, type IconName } from 'lucide-react/dynamic';
 import { useTranslation } from 'react-i18next';
@@ -105,6 +103,7 @@ import {
 import { ExternalAnchor } from './ExternalAnchor';
 import JellyfinLibraryIcon from '@/components/JellyfinLibraryIcon';
 import { VERSION } from '../utils/version.ts';
+import ServerLogo from './ServerLogo';
 
 const noDragStyle = { '--wails-draggable': 'no-drag' } as CSSProperties;
 
@@ -675,9 +674,9 @@ const UserMenu = () => {
                         <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem asChild>
-                                <Link to="/settings">
-                                    <Settings className="text-muted-foreground" />
-                                    {t('pelagica_config')}
+                                <Link to="/admin">
+                                    <ShieldUser className="text-muted-foreground" />
+                                    {t('admin_dashboard')}
                                 </Link>
                             </DropdownMenuItem>
                         </>
@@ -709,8 +708,6 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
     const { t } = useTranslation('sidebar');
     const { config } = useConfig();
     const { data: views } = useUserViews();
-    const { theme } = useTheme();
-    const effectiveTheme = getEffectiveTheme(theme);
     const [scrolled, setScrolled] = useState(false);
     const isDesktop = isDesktopApp();
     const isWindowsOrLinux = isDesktop && !isMacOS();
@@ -749,12 +746,6 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
         isWindowMaximised().then(setIsMaximised);
         return onWindowMaximiseChange(setIsMaximised);
     }, [isWindowsOrLinux]);
-
-    const defaultLogo = withBasePath(effectiveTheme === 'dark' ? '/logo.svg' : '/logo-dark.svg');
-    const configuredLogo =
-    effectiveTheme === 'dark' ? config?.logoDarkUrl || '' : config?.logoLightUrl || '';
-    const logoSrc = configuredLogo || defaultLogo;
-    const fullLogoSrc = withBasePath('/logo-full.png');
 
     const libraries =
         views?.Items?.filter((lib) =>
@@ -918,19 +909,15 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                     )}
 
                     {/* Logo */}
-                    <Link to="/" className="hidden md:flex items-center shrink-0">
-                        <Avatar className="h-6 w-18 p-0.5 rounded-md">
-                            <AvatarImage src={fullLogoSrc} alt="logo" />
-                            <AvatarFallback className="rounded-md text-xs">Adiflix</AvatarFallback>
-                        </Avatar>
-                    </Link>
-                    
-                    {currentPath === '/' && (
+                    {config?.showLogoInTopBar !== false && (
+                        <Link to="/" className="hidden md:flex items-center shrink-0">
+                            <ServerLogo className="h-6 w-18 p-0.5 rounded-md" fullLogo={true} />
+                        </Link>
+                    )}
+
+                    {config?.showLogoInTopBar !== false && (
                         <Link to="/" className="flex md:hidden items-center shrink-0">
-                            <Avatar className="h-9 w-9 p-0.5 rounded-md">
-                                <AvatarImage src={logoSrc} alt="logo" />
-                                <AvatarFallback className="rounded-md text-xs">AF</AvatarFallback>
-                            </Avatar>
+                            <ServerLogo className="h-9 w-9 p-0.5 rounded-md" />
                         </Link>
                     )}
 
