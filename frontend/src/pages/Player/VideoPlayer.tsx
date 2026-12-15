@@ -1,22 +1,5 @@
-import { useEffect, useRef } from 'react';
-import videojs from 'video.js';
-import 'video.js/dist/video-js.css';
-import JASSUB from 'jassub';
-
-type VideoJsPlayer = ReturnType<typeof videojs>;
-type RemoteTrackHandle = ReturnType<VideoJsPlayer['addRemoteTextTrack']>;
-
-interface ManagedVttTrack {
-    handle: RemoteTrackHandle;
-    textTrack: TextTrack;
-}
-
-const BUFFER_CONFIG = {
-    BACK_BUFFER_SECONDS: 60,
-    GOAL_BUFFER_SECONDS: 90,
-    MAX_BUFFER_SECONDS: 120,
-    MAX_BUFFER_BYTES: 100 * 1024 * 1024, // 100MB
-} as const;
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { MoviPlayer, MoviTrack, type MoviElement } from 'movi-player/react';
 
 const END_OF_STREAM_MARGIN_SECONDS = 0.1;
 const SEEK_TOLERANCE_SECONDS = 0.25;
@@ -26,50 +9,30 @@ export interface SubtitleTrack {
     srclang: string;
     label: string;
     default?: boolean;
-    format?: 'vtt' | 'ass';
+    format?: 'vtt' | 'srt';
 }
 
 interface VideoPlayerProps {
     src: string;
-    srcType?: string;
     poster?: string;
     startTicks: number;
     subtitles?: SubtitleTrack[];
-    subtitleFonts?: string[];
-    onReady?: (player: VideoJsPlayer) => void;
-    onPlaybackError?: (error: MediaError | null) => void;
+    onReady?: (player: MoviElement) => void;
+    onPlaybackError?: (error: unknown) => void;
     pendingAudioSwitchSeekRef: React.MutableRefObject<number | null>;
     subtitleTrackIndex: number | null;
 }
 
-const shouldOverrideNativeHls = (): boolean => {
-    if (typeof window === 'undefined' || typeof navigator === 'undefined') {
-        return true;
-    }
+const getSubtitleLangKey = (subtitle: SubtitleTrack, index: number): string =>
+    `${subtitle.srclang || 'und'}-${index}`;
 
-    const supportsMSE =
-        typeof window.MediaSource !== 'undefined' ||
-        typeof (window as unknown as { ManagedMediaSource?: unknown }).ManagedMediaSource !== 'undefined';
-
-    if (supportsMSE) {
-        return true;
-    }
-
-    const ua = navigator.userAgent;
-    const isAppleTouchDevice =
-        /iPad|iPhone|iPod/.test(ua) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-
-    return !isAppleTouchDevice;
-};
-
-const seekToValidPosition = (player: VideoJsPlayer, requestedSeconds: number): boolean => {
+const seekToValidPosition = (player: MoviElement, requestedSeconds: number): boolean => {
     if (!Number.isFinite(requestedSeconds) || requestedSeconds < 0) {
         return false;
     }
 
     try {
-        const duration = player.duration();
+        const duration = player.duration;
         if (typeof duration !== 'number' || !Number.isFinite(duration) || duration <= 0) {
             return false;
         }
@@ -77,12 +40,15 @@ const seekToValidPosition = (player: VideoJsPlayer, requestedSeconds: number): b
         const maxSeekableTime = Math.max(0, duration - END_OF_STREAM_MARGIN_SECONDS);
         const clampedTarget = Math.min(requestedSeconds, maxSeekableTime);
 
-        const current = player.currentTime();
-        if (typeof current === 'number' && Math.abs(current - clampedTarget) < SEEK_TOLERANCE_SECONDS) {
+        const current = player.currentTime;
+        if (
+            typeof current === 'number' &&
+            Math.abs(current - clampedTarget) < SEEK_TOLERANCE_SECONDS
+        ) {
             return true;
         }
 
-        player.currentTime(clampedTarget);
+        player.currentTime = clampedTarget;
         return true;
     } catch (error) {
         console.warn('VideoPlayer: Unable to seek to target position:', requestedSeconds, error);
@@ -90,7 +56,7 @@ const seekToValidPosition = (player: VideoJsPlayer, requestedSeconds: number): b
     }
 };
 
-const attemptAutoplay = (player: VideoJsPlayer): void => {
+const attemptAutoplay = (player: MoviElement): void => {
     const playPromise = player.play();
     if (!playPromise || typeof playPromise.catch !== 'function') {
         return;
@@ -99,7 +65,9 @@ const attemptAutoplay = (player: VideoJsPlayer): void => {
     playPromise.catch((error: unknown) => {
         if (error instanceof DOMException) {
             if (error.name === 'NotAllowedError') {
-                console.info('VideoPlayer: Autoplay prevented by browser policy; awaiting user interaction.');
+                console.info(
+                    'VideoPlayer: Autoplay prevented by browser policy; awaiting user interaction.'
+                );
                 return;
             }
             if (error.name === 'AbortError') {
@@ -113,27 +81,22 @@ const attemptAutoplay = (player: VideoJsPlayer): void => {
 
 const VideoPlayer = ({
     src,
-    srcType = 'application/x-mpegURL',
     poster,
     startTicks,
     subtitles,
-    subtitleFonts,
     onReady,
     onPlaybackError,
     pendingAudioSwitchSeekRef,
     subtitleTrackIndex,
 }: VideoPlayerProps) => {
-    const videoRef = useRef<HTMLVideoElement | null>(null);
-    const playerRef = useRef<VideoJsPlayer | null>(null);
+    const playerRef = useRef<MoviElement | null>(null);
+    const [playerEl, setPlayerEl] = useState<MoviElement | null>(null);
     const hasSeekedRef = useRef(false);
-    const assRendererRef = useRef<JASSUB | null>(null);
-    const assVideoElRef = useRef<HTMLVideoElement | null>(null);
-    const assSelectionGenRef = useRef(0);
-    const assSubUrlRef = useRef<string | null>(null);
-    const assFontsKeyRef = useRef('');
-    const managedVttTracksRef = useRef<Record<number, ManagedVttTrack>>({});
+    const startTicksRef = useRef(startTicks);
     const onPlaybackErrorRef = useRef(onPlaybackError);
     const onReadyRef = useRef(onReady);
+    const subtitleTrackIndexRef = useRef(subtitleTrackIndex);
+    const subtitlesRef = useRef(subtitles);
 
     useEffect(() => {
         onPlaybackErrorRef.current = onPlaybackError;
@@ -143,97 +106,42 @@ const VideoPlayer = ({
         onReadyRef.current = onReady;
     }, [onReady]);
 
-    // 1. Initialize Video.js once on mount
-    useEffect(() => {
-        if (!videoRef.current) return;
-
-        const useVhsOverride = shouldOverrideNativeHls();
-
-        const player = videojs(videoRef.current, {
-            controls: false,
-            autoplay: false,
-            preload: 'auto',
-            responsive: false,
-            fluid: false,
-            playsinline: true,
-            html5: {
-                nativeControlsForTouch: false,
-                nativeTextTracks: false,
-                nativeAudioTracks: !useVhsOverride,
-                nativeVideoTracks: !useVhsOverride,
-                hls: { overrideNative: useVhsOverride },
-                vhs: {
-                    overrideNative: useVhsOverride,
-                    backBufferLength: BUFFER_CONFIG.BACK_BUFFER_SECONDS,
-                    goalBufferLength: BUFFER_CONFIG.GOAL_BUFFER_SECONDS,
-                    maxBufferLength: BUFFER_CONFIG.MAX_BUFFER_SECONDS,
-                    maxBufferSize: BUFFER_CONFIG.MAX_BUFFER_BYTES,
-                    enableLowInitialPlaylist: false,
-                    smoothQualityChange: true,
-                    handleManifestRedirects: true,
-                },
-            },
-        });
-
-        playerRef.current = player;
-
-        player.on('error', () => {
-            const mediaError = player.error() as unknown as MediaError | null;
-            console.error('video.js playback error:', mediaError);
-            onPlaybackErrorRef.current?.(mediaError);
-        });
-
-        player.ready(() => {
-            onReadyRef.current?.(player);
-        });
-
-        return () => {
-            assSelectionGenRef.current += 1;
-            assRendererRef.current?.destroy();
-            assRendererRef.current = null;
-            assVideoElRef.current = null;
-            assSubUrlRef.current = null;
-            assFontsKeyRef.current = '';
-            managedVttTracksRef.current = {};
-
-            if (playerRef.current && !playerRef.current.isDisposed()) {
-                playerRef.current.dispose();
-                playerRef.current = null;
-            }
-        };
-    }, []);
-
-    // Update poster independently without tearing down the player
-    useEffect(() => {
-        if (playerRef.current && !playerRef.current.isDisposed() && poster !== undefined) {
-            playerRef.current.poster(poster);
-        }
-    }, [poster]);
-
-    const startTicksRef = useRef(startTicks);
-
     useEffect(() => {
         startTicksRef.current = startTicks;
     }, [startTicks]);
 
     useEffect(() => {
+        subtitleTrackIndexRef.current = subtitleTrackIndex;
+        subtitlesRef.current = subtitles;
+    }, [subtitleTrackIndex, subtitles]);
+
+    useEffect(() => {
         hasSeekedRef.current = false;
     }, [src]);
 
-    // 2. Manage source loading, empty-source teardown, validated VOD seeking, and autoplay
-    useEffect(() => {
-        if (!playerRef.current || playerRef.current.isDisposed()) return;
+    const handlePlayerReady = useCallback((el: MoviElement) => {
+        playerRef.current = el;
+        setPlayerEl(el);
+        onReadyRef.current?.(el);
+    }, []);
 
-        const player = playerRef.current;
+    const handleError = useCallback((error: unknown) => {
+        console.error('movi-player playback error:', error);
+        onPlaybackErrorRef.current?.(error);
+    }, []);
+
+    // Manage source-change seeking, autoplay preservation, and teardown
+    useEffect(() => {
+        const player = playerEl;
+        if (!player || !player.isConnected) return;
 
         if (!src) {
             player.pause();
-            player.reset();
             return;
         }
 
         const isAudioSwitch = pendingAudioSwitchSeekRef.current !== null;
-        const shouldAutoplay = !isAudioSwitch || !player.paused();
+        const shouldAutoplay = !isAudioSwitch || !player.paused;
 
         let seekTo: number | null = null;
         let isResumeSeek = false;
@@ -246,24 +154,41 @@ const VideoPlayer = ({
             isResumeSeek = true;
         }
 
-        player.pause();
-        player.src(srcType ? { src, type: srcType } : src);
+        const syncSubtitleSelection = () => {
+            if (!player.isConnected) return;
+            const activeIndex = subtitleTrackIndexRef.current;
+            const tracks = subtitlesRef.current;
+            const langKey =
+                activeIndex !== null && tracks?.[activeIndex]
+                    ? getSubtitleLangKey(tracks[activeIndex], activeIndex)
+                    : null;
+            void player.selectSubtitleLang(langKey);
+        };
 
         if (seekTo !== null) {
             const target = seekTo;
             let didSeek = false;
+            let didAttemptAutoplay = false;
             let hasLoadedNewMetadata = false;
 
+            const maybeAutoplay = () => {
+                if (!shouldAutoplay || didAttemptAutoplay) return;
+                didAttemptAutoplay = true;
+                attemptAutoplay(player);
+            };
+
             const cleanupSeekListeners = () => {
-                player.off('loadedmetadata', handleLoadedMetadata);
-                player.off('durationchange', performInitialSeek);
-                player.off('canplay', performInitialSeek);
+                player.removeEventListener('loadedmetadata', handleLoadedMetadata);
+                player.removeEventListener('durationchange', performInitialSeek);
+                player.removeEventListener('canplay', performInitialSeek);
+                player.removeEventListener('trackschange', syncSubtitleSelection);
             };
 
             const performInitialSeek = () => {
-                if (didSeek || !hasLoadedNewMetadata || player.isDisposed()) return;
+                if (didSeek || !hasLoadedNewMetadata || !player.isConnected) return;
 
                 if (!seekToValidPosition(player, target)) {
+                    maybeAutoplay();
                     return;
                 }
 
@@ -272,215 +197,84 @@ const VideoPlayer = ({
                     hasSeekedRef.current = true;
                 }
                 cleanupSeekListeners();
-                if (shouldAutoplay) {
-                    attemptAutoplay(player);
-                }
+                maybeAutoplay();
             };
 
             const handleLoadedMetadata = () => {
                 hasLoadedNewMetadata = true;
+                syncSubtitleSelection();
                 performInitialSeek();
             };
 
-            player.on('loadedmetadata', handleLoadedMetadata);
-            player.on('durationchange', performInitialSeek);
-            player.on('canplay', performInitialSeek);
+            player.addEventListener('loadedmetadata', handleLoadedMetadata);
+            player.addEventListener('durationchange', performInitialSeek);
+            player.addEventListener('canplay', performInitialSeek);
+            player.addEventListener('trackschange', syncSubtitleSelection);
+
+            // If a non-audio-switch load already reached HAVE_METADATA before listeners attached
+            if (!isAudioSwitch && player.readyState >= 1) {
+                handleLoadedMetadata();
+            }
 
             return cleanupSeekListeners;
         }
 
+        player.addEventListener('loadedmetadata', syncSubtitleSelection);
+        player.addEventListener('trackschange', syncSubtitleSelection);
+
         if (shouldAutoplay) {
             attemptAutoplay(player);
         }
-    }, [src, srcType, pendingAudioSwitchSeekRef]);
-
-    // 3A. Register/cleanup WebVTT tracks ONLY when `subtitles` or `src` changes
-    useEffect(() => {
-        if (!playerRef.current || playerRef.current.isDisposed()) return;
-
-        const player = playerRef.current;
-
-        const cleanupManagedTracks = () => {
-            Object.values(managedVttTracksRef.current).forEach(({ handle }) => {
-                if (handle) {
-                    player.removeRemoteTextTrack(handle);
-                }
-            });
-            managedVttTracksRef.current = {};
-        };
-
-        cleanupManagedTracks();
-
-        if (!src || !subtitles || subtitles.length === 0) {
-            return cleanupManagedTracks;
-        }
-
-        subtitles.forEach((subtitle, index) => {
-            if (subtitle.format === 'ass') return;
-
-            const handle = player.addRemoteTextTrack(
-                {
-                    kind: 'subtitles',
-                    src: subtitle.src,
-                    srclang: subtitle.srclang,
-                    label: subtitle.label,
-                    default: subtitle.default,
-                },
-                false
-            );
-
-            const textTrack =
-                handle && 'track' in handle
-                    ? (handle as { track: TextTrack }).track
-                    : (handle as unknown as TextTrack | undefined);
-
-            if (handle && textTrack) {
-                textTrack.mode = 'disabled';
-                managedVttTracksRef.current[index] = { handle, textTrack };
-            }
-        });
 
         return () => {
-            if (!player.isDisposed()) {
-                cleanupManagedTracks();
-            } else {
-                managedVttTracksRef.current = {};
-            }
+            player.removeEventListener('loadedmetadata', syncSubtitleSelection);
+            player.removeEventListener('trackschange', syncSubtitleSelection);
         };
-    }, [subtitles, src]);
+    }, [playerEl, src, pendingAudioSwitchSeekRef]);
 
-    // 3B. Update active VTT track mode without re-fetching subtitle files
+    // Sync active subtitle selection with movi-player
     useEffect(() => {
-        if (!playerRef.current || playerRef.current.isDisposed()) return;
-
         const player = playerRef.current;
+        if (!player || !player.isConnected || !src) return;
 
-        const syncActiveTrackMode = () => {
-            Object.entries(managedVttTracksRef.current).forEach(([indexStr, { textTrack }]) => {
-                textTrack.mode = Number(indexStr) === subtitleTrackIndex ? 'showing' : 'disabled';
-            });
-        };
+        const langKey =
+            subtitleTrackIndex !== null && subtitles?.[subtitleTrackIndex]
+                ? getSubtitleLangKey(subtitles[subtitleTrackIndex], subtitleTrackIndex)
+                : null;
 
-        syncActiveTrackMode();
-        player.on('loadedmetadata', syncActiveTrackMode);
-
-        const handleVisibilityChange = () => {
-            if (document.visibilityState === 'visible') {
-                syncActiveTrackMode();
-            }
-        };
-
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        return () => {
-            player.off('loadedmetadata', syncActiveTrackMode);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        };
+        void player.selectSubtitleLang(langKey);
     }, [subtitleTrackIndex, subtitles, src]);
-
-    // 4. Manage JASSUB lifecycle, underlying <video> element binding, and async race protection
-    useEffect(() => {
-        if (!playerRef.current || playerRef.current.isDisposed()) return;
-
-        const player = playerRef.current;
-        const generation = ++assSelectionGenRef.current;
-
-        const destroyAssRenderer = () => {
-            if (!assRendererRef.current) return;
-            assRendererRef.current.destroy();
-            assRendererRef.current = null;
-            assVideoElRef.current = null;
-            assSubUrlRef.current = null;
-            assFontsKeyRef.current = '';
-        };
-
-        const activeTrack =
-            subtitleTrackIndex !== null ? (subtitles?.[subtitleTrackIndex] ?? null) : null;
-        const needsAss = Boolean(src && activeTrack && activeTrack.format === 'ass');
-
-        if (!src || !needsAss) {
-            destroyAssRenderer();
-            return;
-        }
-
-        const videoEl = player.el()?.querySelector('video') as HTMLVideoElement | null;
-        if (!videoEl || !activeTrack) return;
-
-        if (assRendererRef.current && assVideoElRef.current !== videoEl) {
-            destroyAssRenderer();
-        }
-
-        const fontsKey = (subtitleFonts ?? []).join('|');
-
-        if (!assRendererRef.current) {
-            const renderer = new JASSUB({
-                video: videoEl,
-                subUrl: activeTrack.src,
-                fonts: subtitleFonts,
-            });
-            assRendererRef.current = renderer;
-            assVideoElRef.current = videoEl;
-            assSubUrlRef.current = activeTrack.src;
-            assFontsKeyRef.current = fontsKey;
-
-            renderer.ready.catch((error) => console.error('Error initializing ASS subtitles:', error));
-            return;
-        }
-
-        const renderer = assRendererRef.current;
-        const urlChanged = assSubUrlRef.current !== activeTrack.src;
-        const fontsChanged = assFontsKeyRef.current !== fontsKey;
-
-        if (!urlChanged && !fontsChanged) return;
-
-        renderer.ready
-            .then(async () => {
-                if (
-                    assRendererRef.current !== renderer ||
-                    assSelectionGenRef.current !== generation
-                ) {
-                    return;
-                }
-
-                if (fontsChanged) {
-                    if (subtitleFonts?.length) {
-                        try {
-                            await renderer.renderer.addFonts(subtitleFonts);
-                        } catch (error) {
-                            console.warn('Error loading ASS subtitle fonts:', error);
-                        }
-                    }
-                    assFontsKeyRef.current = fontsKey;
-                }
-
-                if (
-                    assRendererRef.current !== renderer ||
-                    assSelectionGenRef.current !== generation
-                ) {
-                    return;
-                }
-
-                if (urlChanged) {
-                    await renderer.renderer.setTrackByUrl(activeTrack.src);
-                    assSubUrlRef.current = activeTrack.src;
-                }
-            })
-            .catch((error) => console.error('Error updating ASS subtitles:', error));
-    }, [src, subtitleTrackIndex, subtitles, subtitleFonts]);
 
     return (
         <div
             className="w-full h-full overflow-hidden"
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}
         >
-            <video
-                ref={videoRef}
-                className="video-js vjs-default-skin"
-                data-testid="video-player"
-                playsInline
+            <MoviPlayer
+                src={src || undefined}
+                poster={poster}
                 preload="auto"
-                style={{ maxWidth: '100%', maxHeight: '100%', width: '100%', height: '100%' }}
-            />
+                playsinline
+                autoplay
+                fallback="native"
+                nohotkeys
+                onReady={handlePlayerReady}
+                onError={handleError}
+                className="w-full h-full"
+                style={{ display: 'block', width: '100%', height: '100%' }}
+            >
+                {subtitles?.map((subtitle, index) => (
+                    <MoviTrack
+                        key={`${subtitle.src}-${index}`}
+                        src={subtitle.src}
+                        kind="subtitles"
+                        srcLang={getSubtitleLangKey(subtitle, index)}
+                        label={subtitle.label}
+                        format={subtitle.format ?? 'vtt'}
+                        default={subtitleTrackIndex === index}
+                    />
+                ))}
+            </MoviPlayer>
         </div>
     );
 };

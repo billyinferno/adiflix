@@ -1,5 +1,4 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
-import type { VideoJsPlayer } from '@/pages/Player/PlayerPage';
+import type { MoviElement } from 'movi-player/react';
 import type { BaseItemDto, SessionInfoDto } from '@jellyfin/sdk/lib/generated-client/models';
 
 interface PlaybackInfo {
@@ -38,7 +37,7 @@ export interface RuntimePlaybackStats {
 }
 
 export const getRuntimePlaybackStats = (
-    player: VideoJsPlayer | null,
+    player: MoviElement | null,
     item: BaseItemDto,
     session: SessionInfoDto | undefined,
     selectedAudiStreamIndex: number | null,
@@ -46,14 +45,10 @@ export const getRuntimePlaybackStats = (
 ): RuntimePlaybackStats | null => {
     if (!player || !session) return null;
 
-    const tech = player.tech({ IWillNotUseThisInPlugins: true });
-    const videoEl = tech?.el() as HTMLVideoElement | undefined;
-    if (!videoEl) return null;
-
-    const quality = videoEl.getVideoPlaybackQuality?.() ?? {
-        droppedVideoFrames: (videoEl as any).webkitDroppedFrameCount ?? 0,
-        corruptedVideoFrames: (videoEl as any).webkitCorruptedFrameCount ?? 0,
-        totalVideoFrames: (videoEl as any).webkitDecodedFrameCount ?? 0,
+    const quality = player.getVideoPlaybackQuality?.() ?? {
+        droppedVideoFrames: 0,
+        corruptedVideoFrames: 0,
+        totalVideoFrames: 0,
     };
 
     const protocol = srcUrl
@@ -77,15 +72,15 @@ export const getRuntimePlaybackStats = (
 
     return {
         playbackInfo: {
-            player: 'Html Video Player',
+            player: 'Movi Player',
             protocol: protocol,
             transcoding: session.TranscodingInfo !== null && session.TranscodingInfo !== undefined,
             live: item.Type === 'TvChannel',
         },
         videoInfo: {
             playerDimensions: {
-                width: videoEl.videoWidth,
-                height: videoEl.videoHeight,
+                width: player.videoWidth,
+                height: player.videoHeight,
             },
             videoResolution: {
                 width: item.MediaStreams?.find((s) => s.Type === 'Video')?.Width || 0,

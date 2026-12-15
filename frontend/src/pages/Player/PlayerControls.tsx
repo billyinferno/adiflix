@@ -56,11 +56,12 @@ import {
 } from '@/utils/localstorageLastlanguage';
 import { useConfig } from '@pelagica/core';
 import { cn } from '../../lib/utils';
+import type { MoviElement } from 'movi-player/react';
 import { ProgressBar } from '@/components/ui/progress-bar';
 
 interface PlayerControlsProps {
     item: BaseItemDto;
-    player: ReturnType<typeof import('video.js').default> | null;
+    player: MoviElement | null;
     audioTrackIndex: number | null;
     onAudioTrackChange: (index: number) => void;
     subtitleTrackIndex: number | null;
@@ -113,6 +114,11 @@ const PlayerControls = ({
     const { data: session } = useSession(item.Id, showStats);
     const [backButtonLogoFailed, setBackButtonLogoFailed] = useState(false);
     const { config } = useConfig();
+    const playerRef = useRef<MoviElement | null>(player);
+
+    useEffect(() => {
+        playerRef.current = player;
+    }, [player]);
 
     const handleBack = () => {
         if (backUrl) {
@@ -181,20 +187,59 @@ const PlayerControls = ({
     }, [volume]);
 
     useEffect(() => {
-        if (!player || player.isDisposed?.()) return;
+        if (!player || !player.isConnected) return;
 
-        player.volume(volume);
+        if (playerRef.current) {
+            playerRef.current.volume = volume;
+        }
 
-        const updatePlayState = () => setIsPlaying(!player.paused());
-        const updateTime = () => setCurrentTime(player.currentTime() || 0);
-        const updateDuration = () => setDuration(player.duration() || 0);
-        const updateMuted = () => setIsMuted(player.muted() || false);
+        const updateDuration = () => {
+            const nextDuration = player.duration || 0;
+            if (nextDuration > 0) {
+                setDuration(nextDuration);
+            }
+        };
+        const updateTime = (event?: Event) => {
+            const detailTime = (event as CustomEvent<number> | undefined)?.detail;
+            const nextTime =
+                typeof detailTime === 'number' && Number.isFinite(detailTime)
+                    ? detailTime
+                    : player.currentTime || 0;
+            setCurrentTime(nextTime);
+            updateDuration();
+        };
+        const updatePlayState = () => {
+            setIsPlaying(!player.paused);
+            updateTime();
+        };
+        const handleStateChange = (event: Event) => {
+            const state = (event as CustomEvent<string>).detail;
+            if (state === 'playing' || state === 'buffering' || state === 'seeking') {
+                setIsPlaying(!player.paused);
+            } else if (
+                state === 'paused' ||
+                state === 'ended' ||
+                state === 'ready' ||
+                state === 'idle'
+            ) {
+                setIsPlaying(false);
+            }
+            updateTime();
+        };
+        const updateMuted = () => setIsMuted(player.muted || false);
         const updateBuffered = () => {
-            const buffered = player.buffered();
+            const buffered = player.buffered;
             if (buffered && buffered.length > 0) {
                 setBufferedTime(buffered.end(buffered.length - 1));
             }
         };
+
+        // Sync immediately in case playback/metadata already started before listeners attached
+        updatePlayState();
+        updateTime();
+        updateDuration();
+        updateMuted();
+        updateBuffered();
 
         const handleEnded = () => {
             // mark item as complete regardless we have next episode or not?
@@ -216,38 +261,41 @@ const PlayerControls = ({
             navigate(buildPlayerUrl(nextItem.Id!, backUrl ?? undefined));
         };
 
-        // PiP event listeners
-        const videoEl = player.el()?.querySelector('video');
-        const handleEnterPiP = () => setIsPiP(true);
-        const handleLeavePiP = () => setIsPiP(false);
-        if (videoEl) {
-            videoEl.addEventListener('enterpictureinpicture', handleEnterPiP);
-            videoEl.addEventListener('leavepictureinpicture', handleLeavePiP);
-        }
+        const handlePipChange = (event: Event) => {
+            const pip = (event as CustomEvent<{ pip?: boolean }>).detail?.pip;
+            setIsPiP(Boolean(pip));
+        };
 
-        player.on('play', updatePlayState);
-        player.on('pause', updatePlayState);
-        player.on('timeupdate', updateTime);
-        player.on('timeupdate', updateBuffered);
-        player.on('loadedmetadata', updateDuration);
-        player.on('progress', updateBuffered);
-        player.on('volumechange', updateMuted);
-        player.on('ended', handleEnded);
+        player.addEventListener('play', updatePlayState);
+        player.addEventListener('playing', updatePlayState);
+        player.addEventListener('pause', updatePlayState);
+        player.addEventListener('statechange', handleStateChange);
+        player.addEventListener('timeupdate', updateTime);
+        player.addEventListener('timeupdate', updateBuffered);
+        player.addEventListener('seeked', updateTime);
+        player.addEventListener('canplay', updateTime);
+        player.addEventListener('loadedmetadata', updateDuration);
+        player.addEventListener('durationchange', updateDuration);
+        player.addEventListener('progress', updateBuffered);
+        player.addEventListener('volumechange', updateMuted);
+        player.addEventListener('ended', handleEnded);
+        player.addEventListener('pipchange', handlePipChange);
 
         return () => {
-            player.off('play', updatePlayState);
-            player.off('pause', updatePlayState);
-            player.off('timeupdate', updateTime);
-            player.off('timeupdate', updateBuffered);
-            player.off('loadedmetadata', updateDuration);
-            player.off('progress', updateBuffered);
-            player.off('volumechange', updateMuted);
-            player.off('ended', handleEnded);
-
-            if (videoEl) {
-                videoEl.removeEventListener('enterpictureinpicture', handleEnterPiP);
-                videoEl.removeEventListener('leavepictureinpicture', handleLeavePiP);
-            }
+            player.removeEventListener('play', updatePlayState);
+            player.removeEventListener('playing', updatePlayState);
+            player.removeEventListener('pause', updatePlayState);
+            player.removeEventListener('statechange', handleStateChange);
+            player.removeEventListener('timeupdate', updateTime);
+            player.removeEventListener('timeupdate', updateBuffered);
+            player.removeEventListener('seeked', updateTime);
+            player.removeEventListener('canplay', updateTime);
+            player.removeEventListener('loadedmetadata', updateDuration);
+            player.removeEventListener('durationchange', updateDuration);
+            player.removeEventListener('progress', updateBuffered);
+            player.removeEventListener('volumechange', updateMuted);
+            player.removeEventListener('ended', handleEnded);
+            player.removeEventListener('pipchange', handlePipChange);
         };
     }, [
         player,
@@ -265,8 +313,8 @@ const PlayerControls = ({
 
     const togglePlay = useCallback(() => {
         if (!player) return;
-        if (player.paused()) {
-            player.play();
+        if (player.paused) {
+            void player.play();
         } else {
             player.pause();
         }
@@ -274,14 +322,12 @@ const PlayerControls = ({
 
     const togglePiP = useCallback(async () => {
         if (!player) return;
-        const videoEl = player.el()?.querySelector('video');
-        if (!videoEl) return;
 
         try {
             if (document.pictureInPictureElement) {
                 await document.exitPictureInPicture();
             } else if (document.pictureInPictureEnabled) {
-                await videoEl.requestPictureInPicture();
+                await player.requestPictureInPicture();
             }
         } catch (error) {
             console.error('Error toggling PiP:', error);
@@ -289,18 +335,20 @@ const PlayerControls = ({
     }, [player]);
 
     const handleVolumeChange = (values: number[]) => {
-        if (!player || values.length === 0) return;
+        const el = playerRef.current;
+        if (!el || values.length === 0) return;
         const newVolume = values[0];
         setVolume(newVolume);
-        if (newVolume > 0 && isMuted) player.muted(false);
-        if (newVolume === 0 && !isMuted) player.muted(true);
-        player.volume(newVolume);
+        if (newVolume > 0 && isMuted) el.muted = false;
+        if (newVolume === 0 && !isMuted) el.muted = true;
+        el.volume = newVolume;
     };
 
     const toggleMute = useCallback(() => {
-        if (!player) return;
-        player.muted(!isMuted);
-    }, [player, isMuted]);
+        const el = playerRef.current;
+        if (!el) return;
+        el.muted = !isMuted;
+    }, [isMuted]);
 
     const toggleFullscreen = useCallback(() => {
         onFullscreenToggle?.();
@@ -329,25 +377,28 @@ const PlayerControls = ({
     };
 
     const handleSkipSegment = (type: MediaSegmentType) => {
-        if (!player) return;
+        const el = playerRef.current;
+        if (!el) return;
         const segment = getMediaSegment(type);
         if (segment?.EndTicks) {
             const endSeconds = ticksToSeconds(segment.EndTicks);
-            player.currentTime(endSeconds);
+            el.currentTime = endSeconds;
         }
     };
 
     const handleSeekBackward = useCallback(() => {
-        if (!player) return;
-        const newTime = Math.max(0, (player.currentTime() || 0) - 10);
-        player.currentTime(newTime);
-    }, [player]);
+        const el = playerRef.current;
+        if (!el) return;
+        const newTime = Math.max(0, (el.currentTime || 0) - 10);
+        el.currentTime = newTime;
+    }, []);
 
     const handleSeekForward = useCallback(() => {
-        if (!player) return;
-        const newTime = Math.min(duration, (player.currentTime() || 0) + 10);
-        player.currentTime(newTime);
-    }, [player, duration]);
+        const el = playerRef.current;
+        if (!el) return;
+        const newTime = Math.min(duration, (el.currentTime || 0) + 10);
+        el.currentTime = newTime;
+    }, [duration]);
 
     usePlayerKeyboardControls({
         togglePlay,
@@ -363,11 +414,14 @@ const PlayerControls = ({
         pause: () => player?.pause(),
         togglePlayPause: togglePlay,
         stop: handleBack,
-        seek: (ticks) => player?.currentTime(ticksToSeconds(ticks)),
+        seek: (ticks) => {
+            if (playerRef.current) playerRef.current.currentTime = ticksToSeconds(ticks);
+        },
         seekBy: (seconds) => {
-            if (!player) return;
-            const target = (player.currentTime() || 0) + seconds;
-            player.currentTime(Math.min(Math.max(0, target), duration || target));
+            const el = playerRef.current;
+            if (!el) return;
+            const target = (el.currentTime || 0) + seconds;
+            el.currentTime = Math.min(Math.max(0, target), duration || target);
         },
         next: () => {
             if (nextItem?.Id) navigate(buildPlayerUrl(nextItem.Id, backUrl ?? undefined));
@@ -377,7 +431,11 @@ const PlayerControls = ({
         },
         getVolume: () => (isMuted ? 0 : Math.round(volume * 100)),
         setVolume: (value) => handleVolumeChange([Math.min(Math.max(value, 0), 100) / 100]),
-        setMuted: (muted) => player?.muted(muted === 'toggle' ? !isMuted : muted),
+        setMuted: (muted) => {
+            if (playerRef.current) {
+                playerRef.current.muted = muted === 'toggle' ? !isMuted : muted;
+            }
+        },
         setAudioStreamIndex: (index) => handleAudioTrackChange(String(index)),
         setSubtitleStreamIndex: (index) => {
             const position =
@@ -405,12 +463,18 @@ const PlayerControls = ({
         currentTime > ticksToSeconds(outtroSegment.StartTicks) &&
         currentTime < ticksToSeconds(outtroSegment.EndTicks);
 
-    const clampedCurrentTime = duration > 0 ? Math.min(currentTime, duration) : currentTime;
+    const effectiveDuration =
+        duration > 0 ? duration : item.RunTimeTicks ? ticksToSeconds(item.RunTimeTicks) : 0;
+    const clampedCurrentTime =
+        effectiveDuration > 0 ? Math.min(currentTime, effectiveDuration) : currentTime;
     const progressPercentage = Math.min(
         100,
-        duration > 0 ? (clampedCurrentTime / duration) * 100 : 0
+        effectiveDuration > 0 ? (clampedCurrentTime / effectiveDuration) * 100 : 0
     );
-    const bufferedPercentage = Math.min(100, duration > 0 ? (bufferedTime / duration) * 100 : 0);
+    const bufferedPercentage = Math.min(
+        100,
+        effectiveDuration > 0 ? (bufferedTime / effectiveDuration) * 100 : 0
+    );
 
     const title =
         item.Type === 'Episode'
@@ -425,7 +489,7 @@ const PlayerControls = ({
     const audioStreams = item.MediaStreams?.filter((s) => s.Type === 'Audio') || [];
     const subtitleStreams = item.MediaStreams?.filter((s) => s.Type === 'Subtitle') || [];
 
-    const timeRemaining = duration - currentTime;
+    const timeRemaining = Math.max(0, effectiveDuration - currentTime);
     const showNextItemPrompt =
         nextItem &&
         duration > 0 &&
@@ -718,15 +782,15 @@ const PlayerControls = ({
                         item={item}
                         progressPercentage={progressPercentage}
                         bufferedPercentage={bufferedPercentage}
-                        duration={duration}
+                        duration={effectiveDuration}
                         onClick={(percentage) => {
-                            if (!player) return;
-                            player.currentTime(percentage);
+                            if (!playerRef.current) return;
+                            playerRef.current.currentTime = percentage;
                         }}
                         onSeek={(percentage) => {
-                            if (!player) return;
-                            const targetTime = (percentage / 100) * duration;
-                            player.currentTime(targetTime);
+                            if (!playerRef.current) return;
+                            const targetTime = (percentage / 100) * effectiveDuration;
+                            playerRef.current.currentTime = targetTime;
                         }}
                     />
                 )}
@@ -775,7 +839,7 @@ const PlayerControls = ({
                             </div>
                         ) : (
                             <div className="text-sm ml-2">
-                                {formatPlayTime(clampedCurrentTime)} / {formatPlayTime(duration)}
+                                {formatPlayTime(clampedCurrentTime)} / {formatPlayTime(effectiveDuration)}
                             </div>
                         )}
                         <div className="text-sm ml-2">

@@ -9,11 +9,11 @@ import PlayerLoading from '@/pages/Player/PlayerLoading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import type { MoviElement } from 'movi-player/react';
 import {
     getPrimaryImageUrl,
     getSubtitleUrl,
     getPlaybackStreamUrl,
-    getAttachmentUrl,
 } from '@pelagica/core';
 import { usePlaybackInfo } from '@pelagica/core';
 import { useMediaSegments } from '@pelagica/core';
@@ -34,9 +34,6 @@ import {
 
 const PLAYBACK_PROGRESS_REPORT_MIN_PLAYTIME_SECONDS = 5;
 const PLAYBACK_PROGRESS_REPORT_INTERVAL_MS = 5000;
-const FONT_ATTACHMENT_EXTENSION_PATTERN = /\.(ttf|otf|woff2?)$/i;
-
-export type VideoJsPlayer = ReturnType<typeof import('video.js').default>;
 
 const PlayerPage = () => {
     const { t } = useTranslation('player');
@@ -49,11 +46,11 @@ const PlayerPage = () => {
     const hasAttemptedTranscodeFallbackRef = useRef(false);
     const [playerState, setPlayerState] = useState<{
         itemId: string | undefined;
-        player: VideoJsPlayer;
+        player: MoviElement;
     } | null>(null);
     const player = playerState && playerState.itemId === itemId ? playerState.player : null;
     const handlePlayerReady = useCallback(
-        (readyPlayer: VideoJsPlayer) => setPlayerState({ itemId, player: readyPlayer }),
+        (readyPlayer: MoviElement) => setPlayerState({ itemId, player: readyPlayer }),
         [itemId]
     );
     const [forceTranscode, setForceTranscode] = useState(false);
@@ -189,7 +186,7 @@ const PlayerPage = () => {
             pendingAudioSwitchSeekRef.current = null;
             hasAttemptedTranscodeFallbackRef.current = false;
 
-            setPlayerState(null);
+            setPlayerState((prev) => (prev && prev.itemId === itemId ? prev : null));
             setForceTranscode(false);
             setAudioTrackIndex(resolvedAudio.index);
             setSubtitleTrackIndex(resolvedSubtitleTrackIndex);
@@ -309,15 +306,15 @@ const PlayerPage = () => {
         startPlayback({ itemId, positionTicks: startTicks, playSessionId });
 
         const reportPlayerProgress = () => {
-            if (!player || player.isDisposed?.()) return;
+            if (!player || !player.isConnected) return;
 
             try {
-                const currentTime = player.currentTime() || 0;
+                const currentTime = player.currentTime || 0;
                 if (currentTime <= PLAYBACK_PROGRESS_REPORT_MIN_PLAYTIME_SECONDS) return;
                 const positionTicks = Math.floor(currentTime * 10000000); // Convert to ticks
-                const isPaused = player.paused();
-                const volumeLevel = (player.volume() ?? 1) * 100;
-                const isMuted = player.muted();
+                const isPaused = player.paused;
+                const volumeLevel = (player.volume ?? 1) * 100;
+                const isMuted = player.muted;
 
                 lastPositionRef.current = positionTicks;
 
@@ -368,8 +365,8 @@ const PlayerPage = () => {
     ]);
 
     const handlePlaybackError = useCallback(
-        (mediaError: MediaError | null) => {
-            if (!mediaError || mediaError.code !== MediaError.MEDIA_ERR_DECODE) return;
+        (playbackError: unknown) => {
+            if (!playbackError) return;
 
             if (hasAttemptedTranscodeFallbackRef.current) {
                 toast.error(t('playbackDecodeErrorFailed'));
@@ -385,7 +382,7 @@ const PlayerPage = () => {
     );
 
     const handleAudioTrackChange = (index: number) => {
-        pendingAudioSwitchSeekRef.current = player?.currentTime() || null;
+        pendingAudioSwitchSeekRef.current = player?.currentTime ?? null;
         hasUserSelectedAudioRef.current = true;
         setAudioTrackIndex(index);
     };
@@ -400,38 +397,14 @@ const PlayerPage = () => {
 
         const subtitles = item.MediaStreams.filter((s) => s.Type === 'Subtitle');
 
-        return subtitles.map((subtitle): SubtitleTrack => {
-            const codec = subtitle.Codec?.toLowerCase();
-            const isAss = codec === 'ass' || codec === 'ssa';
-
-            return {
-                src: getSubtitleUrl(
-                    item.Id!,
-                    item.Id!,
-                    subtitle.Index || 0,
-                    isAss ? (codec as 'ass' | 'ssa') : 'vtt'
-                ),
-                srclang: subtitle.Language || 'unknown',
-                label: subtitle.DisplayTitle || subtitle.Language || `Subtitle ${subtitle.Index}`,
-                default: subtitle.IsDefault || false,
-                format: isAss ? 'ass' : 'vtt',
-            };
-        });
+        return subtitles.map((subtitle): SubtitleTrack => ({
+            src: getSubtitleUrl(item.Id!, item.Id!, subtitle.Index || 0, 'vtt'),
+            srclang: subtitle.Language || 'unknown',
+            label: subtitle.DisplayTitle || subtitle.Language || `Subtitle ${subtitle.Index}`,
+            default: subtitle.IsDefault || false,
+            format: 'vtt',
+        }));
     }, [item]);
-
-    const subtitleFonts = useMemo(() => {
-        const attachments = playbackInfo?.mediaSource.MediaAttachments;
-        if (!attachments || attachments.length === 0) return [];
-
-        return attachments
-            .filter(
-                (attachment) =>
-                    attachment.DeliveryUrl &&
-                    (attachment.MimeType?.startsWith('font/') ||
-                        FONT_ATTACHMENT_EXTENSION_PATTERN.test(attachment.FileName || ''))
-            )
-            .map((attachment) => getAttachmentUrl(attachment.DeliveryUrl!));
-    }, [playbackInfo?.mediaSource.MediaAttachments]);
 
     if (
         isLoading ||
@@ -471,13 +444,11 @@ const PlayerPage = () => {
             <VideoPlayer
                 key={itemId}
                 src={streamResult.url}
-                srcType={streamResult.mimeType}
                 poster={posterUrl}
                 onReady={handlePlayerReady}
                 onPlaybackError={handlePlaybackError}
                 startTicks={startTicks}
                 subtitles={subtitleTracks}
-                subtitleFonts={subtitleFonts}
                 pendingAudioSwitchSeekRef={pendingAudioSwitchSeekRef}
                 subtitleTrackIndex={subtitleTrackIndex}
             />

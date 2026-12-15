@@ -29,7 +29,7 @@ export default defineConfig({
         rolldownOptions: {
             output: {
                 codeSplitting: {
-                    groups: [{ name: 'videojs', test: /\/video\.js\// }],
+                    groups: [{ name: 'movi', test: /\/movi-player\// }],
                 },
             },
         },
