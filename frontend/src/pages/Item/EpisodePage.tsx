@@ -3,10 +3,15 @@ import { type BaseItemDto, type UserConfiguration } from '@jellyfin/sdk/lib/gene
 import BaseMediaPage from './BaseMediaPage';
 import { Dot, ImageOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getPrimaryImageUrl, getThumbUrl, useEpisodes } from '@pelagica/core';
+import {
+    getPrimaryImageUrl,
+    getThumbUrl,
+    useEpisodes,
+    useSeasons,
+    getUserId,
+} from '@pelagica/core';
 import DetailBadges from './DetailBadges';
-import { useState } from 'react';
-import { useSeasons } from '@pelagica/core';
+import { useMemo, useState } from 'react';
 import EpisodesDisplay from './EpisodesDisplay';
 import {
     Select,
@@ -19,7 +24,6 @@ import PeopleRow from './PeopleRow';
 import JellyfinItemKindIcon from '@/components/JellyfinItemKindIcon';
 import MediaInfoDialog from '../../components/MediaInfoDialog';
 import FavoriteButton from '../../components/FavoriteButton';
-import { getUserId } from '@pelagica/core';
 import PlayStateButton from '../../components/PlayStateButton';
 import ItemAdminButton from '@/components/ItemAdminButton';
 import ItemDownloadButton from '../../components/ItemDownloadButton';
@@ -30,6 +34,8 @@ import Overview from './Overview';
 import WatchedStateBadge from '@/components/WatchedStateBadge';
 import { useStreamTrackSelection } from '@/utils/mediaStreamSummary';
 import MediaStreamsCard from '@/components/MediaStreamCard';
+
+type MediaSource = NonNullable<BaseItemDto['MediaSources']>[number];
 
 interface EpisodePageProps {
     item: BaseItemDto;
@@ -42,7 +48,21 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
     const [imageError, setImageError] = useState<boolean>(false);
     const [isImageLoaded, setIsImageLoaded] = useState<boolean>(false);
     const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
+    const [manualSourceId, setManualSourceId] = useState<string | null>(null);
+
     const { data: seasons, isLoading: isLoadingSeasons } = useSeasons(item.SeriesId || '');
+
+    const selectedMediaSource: MediaSource | undefined = useMemo(() => {
+        const sources = item.MediaSources;
+        if (!sources?.length) return undefined;
+
+        if (manualSourceId) {
+            const matched = sources.find((s) => s.Id === manualSourceId);
+            if (matched) return matched;
+        }
+
+        return sources[0];
+    }, [item.MediaSources, manualSourceId]);
 
     const effectiveSelectedSeason =
         selectedSeason ||
@@ -51,13 +71,13 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
               seasons[0]?.Id ||
               ''
             : '');
-    
+
     const {
         data: episodes,
         isLoading: isLoadingEpisodes,
         error: isErrorEpisodes,
     } = useEpisodes(
-        item.Id || null,
+        item.SeriesId || item.Id || null,
         effectiveSelectedSeason
     );
 
@@ -67,23 +87,21 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
     const progress = runtime > 0 ? (watched / runtime) * 100 : 0;
     const progressVariant = () => {
         if (playState) {
-            if (watched === 0) {
-                return 'bg-mywatch';
-            } else {
-                return 'bg-adiflix';
-            }
-        } else {
-            return 'bg-adiflix';
+            return watched === 0 ? 'bg-mywatch' : 'bg-adiflix';
         }
+        return 'bg-adiflix';
     };
     const isCurrentlyPlaying = watched > 0 && runtime > 0 && watched < runtime;
 
     const {
+        video,
+        audioTracks,
+        subtitleTracks,
         selectedAudioIndex,
         setSelectedAudioIndex,
         selectedSubtitleIndex,
         setSelectedSubtitleIndex,
-    } = useStreamTrackSelection(item, userConfiguration);
+    } = useStreamTrackSelection(item, userConfiguration, selectedMediaSource);
 
     return (
         <BaseMediaPage
@@ -176,11 +194,15 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
                         {/* Actions */}
                         <div className="flex flex-wrap gap-2.5 items-center mt-2">
                             <SourcePickerButton
+                                className="w-full sm:w-fit"
                                 itemId={item.Id || ''}
                                 mediaSources={item.MediaSources}
                                 isCurrentlyPlaying={isCurrentlyPlaying}
                                 playLabel={t('play')}
                                 resumeLabel={t('resume')}
+                                onSourceChange={(source) => {
+                                    setManualSourceId(source?.Id ?? null);
+                                }}
                             />
                             <FavoriteButton
                                 item={item}
@@ -202,7 +224,9 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
 
                         <div className="relative z-40 max-w-3xl mt-2">
                             <MediaStreamsCard
-                                item={item}
+                                video={video}
+                                audioTracks={audioTracks}
+                                subtitleTracks={subtitleTracks}
                                 selectedAudioIndex={selectedAudioIndex}
                                 selectedSubtitleIndex={selectedSubtitleIndex}
                                 onAudioChange={setSelectedAudioIndex}
@@ -232,9 +256,6 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
                                             <SelectItem
                                                 key={season.Id}
                                                 value={season.Id || ''}
-                                                onSelect={() =>
-                                                    setSelectedSeason(season.Id || null)
-                                                }
                                             >
                                                 {season.Name}
                                             </SelectItem>

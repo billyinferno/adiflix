@@ -1,7 +1,7 @@
 import { getApi } from '../api/getApi';
 import { useQuery } from '@tanstack/react-query';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
-import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
+import { BaseItemKind, ItemSortBy, type BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { getRetryConfig } from '../utils/authErrorHandler';
 
 export function useItem(
@@ -46,4 +46,39 @@ export function useItem(
         staleTime: 5 * 60 * 1000,
         gcTime: 30 * 60 * 1000,
     });
+}
+
+export async function getRandomItem(
+    userId: string | undefined
+): Promise<BaseItemDto> {
+    const api = getApi();
+    const itemsApi = getLibraryApi(api);
+    const response = await itemsApi.getItems({
+        fields: [
+            'Overview',
+            'Genres',
+            'People',
+            'Studios',
+            'ChildCount',
+            'RecursiveItemCount',
+            'ParentId',
+            'MediaStreams',
+            'ProductionLocations',
+            'RemoteTrailers',
+            'MediaSources',
+            'Path',
+            'LocalTrailerCount',
+            'ProviderIds',
+        ],
+        recursive: true,
+        includeItemTypes: [BaseItemKind.Series, BaseItemKind.Movie],
+        sortBy: [ItemSortBy.Random],
+        limit: 1,
+        userId,
+    });
+    const item = response.data.Items?.[0];
+    if (!item) {
+        throw new Error(`Unable to get random item`);
+    }
+    return item;
 }

@@ -463,34 +463,46 @@ export function getStreamSummaries({ item }: { item: BaseItemDto }): MediaStream
     };
 }
 
+type MediaSource = NonNullable<BaseItemDto['MediaSources']>[number];
+
 export function useStreamTrackSelection(
     item: BaseItemDto,
-    userConfiguration: UserConfiguration | undefined
+    userConfiguration: UserConfiguration | undefined,
+    mediaSource?: MediaSource
 ) {
-    const summary = useMemo(() => getStreamSummaries({ item }), [item]);
-    const { audioTracks, subtitleTracks } = summary;
+    const sourceTarget = useMemo<BaseItemDto>(
+        () =>
+            mediaSource?.MediaStreams?.length
+                ? ({ ...item, MediaStreams: mediaSource.MediaStreams } as BaseItemDto)
+                : item,
+        [item, mediaSource]
+    );
+
+    const summary = useMemo(() => getStreamSummaries({ item: sourceTarget }), [sourceTarget]);
+    const { video, audioTracks, subtitleTracks } = summary;
 
     const contextKey = useMemo(() => {
         const audioSig = audioTracks.map((t) => t.index).join(',');
         const subSig = subtitleTracks.map((t) => t.index).join(',');
         return [
             item.Id ?? '',
+            mediaSource?.Id ?? '',
             audioSig,
             subSig,
             userConfiguration?.AudioLanguagePreference ?? '',
             userConfiguration?.SubtitleLanguagePreference ?? '',
             userConfiguration?.SubtitleMode ?? '',
         ].join('|');
-    }, [item.Id, audioTracks, subtitleTracks, userConfiguration]);
+    }, [item.Id, mediaSource?.Id, audioTracks, subtitleTracks, userConfiguration]);
 
     const defaultAudioIndex = useMemo(
-        () => getInitialAudioIndex(item, audioTracks, userConfiguration),
-        [item, audioTracks, userConfiguration]
+        () => getInitialAudioIndex(sourceTarget, audioTracks, userConfiguration),
+        [sourceTarget, audioTracks, userConfiguration]
     );
 
     const defaultSubtitleIndex = useMemo(
-        () => getInitialSubtitleIndex(item, subtitleTracks, userConfiguration),
-        [item, subtitleTracks, userConfiguration]
+        () => getInitialSubtitleIndex(sourceTarget, subtitleTracks, userConfiguration),
+        [sourceTarget, subtitleTracks, userConfiguration]
     );
 
     const [audioOverride, setAudioOverride] = useState<{
@@ -503,28 +515,46 @@ export function useStreamTrackSelection(
         value: number | null;
     } | null>(null);
 
+    const fallbackAudioIndex = useMemo(() => {
+        if (typeof defaultAudioIndex === 'number' && defaultAudioIndex >= 0) {
+            return defaultAudioIndex;
+        }
+
+        const sourceStreams = mediaSource?.MediaStreams ?? item.MediaStreams ?? [];
+        const audioStreams = sourceStreams.filter((s) => s.Type === 'Audio');
+
+        const defaultStream =
+            audioStreams.find((s) => s.Index === mediaSource?.DefaultAudioStreamIndex) ??
+            audioStreams.find((s) => s.IsDefault) ??
+            audioStreams[0];
+
+        return defaultStream?.Index ?? audioTracks[0]?.index ?? null;
+    }, [defaultAudioIndex, mediaSource, item.MediaStreams, audioTracks]);
+
     const selectedAudioIndex =
-        audioOverride?.key === contextKey ? audioOverride.value : defaultAudioIndex;
+        audioOverride?.key === contextKey ? audioOverride.value : fallbackAudioIndex;
 
     const selectedSubtitleIndex =
         subtitleOverride?.key === contextKey ? subtitleOverride.value : defaultSubtitleIndex;
 
     const setSelectedAudioIndex = (value: number | null) => {
-        if (value !== null) {
-            setLastAudioLanguage(item.Id!, value);
+        if (value !== null && item.Id) {
+            setLastAudioLanguage(item.Id, value);
         }
         setAudioOverride({ key: contextKey, value });
     };
-    
+
     const setSelectedSubtitleIndex = (value: number | null) => {
-        if (value !== null) {
-            setLastSubtitleLanguage(item.Id!, value);
+        if (value !== null && item.Id) {
+            setLastSubtitleLanguage(item.Id, value);
         }
         setSubtitleOverride({ key: contextKey, value });
     };
 
     return {
-        ...summary,
+        video,
+        audioTracks,
+        subtitleTracks,
         selectedAudioIndex,
         setSelectedAudioIndex,
         selectedSubtitleIndex,

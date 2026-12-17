@@ -30,6 +30,7 @@ import {
     TriangleAlert,
     X,
     Info,
+    Dices,
 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -64,7 +65,7 @@ import {
 } from '@/components/ui/command';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import { useAppNavigation, useCurrentUser } from '@pelagica/core';
+import { getRandomItem, getUserId, useAppNavigation, useCurrentUser } from '@pelagica/core';
 import { useUserViews } from '@pelagica/core';
 import { useConfig } from '@pelagica/core';
 import { useTheme } from '@/components/theme-provider';
@@ -104,6 +105,7 @@ import { ExternalAnchor } from './ExternalAnchor';
 import JellyfinLibraryIcon from '@/components/JellyfinLibraryIcon';
 import { VERSION } from '../utils/version.ts';
 import ServerLogo from './ServerLogo';
+import { getItemUrl } from '@/utils/itemUrl.ts';
 
 const noDragStyle = { '--wails-draggable': 'no-drag' } as CSSProperties;
 
@@ -709,6 +711,7 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
     const { config } = useConfig();
     const { data: views } = useUserViews();
     const [scrolled, setScrolled] = useState(false);
+    const [isOpeningRandom, setIsOpeningRandom] = useState(false);
     const isDesktop = isDesktopApp();
     const isWindowsOrLinux = isDesktop && !isMacOS();
     const [isMaximised, setIsMaximised] = useState(false);
@@ -717,9 +720,30 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
     // is currently active?
     const location = useLocation();
     const [searchParams] = useSearchParams();
+    const navigate = useNavigate();
 
     const currentPath = location.pathname;
     const activeLibraryId = searchParams.get('library');
+    
+    const handleOpenRandomItem = async () => {
+        if (isOpeningRandom) return;
+
+        const userId = getUserId() || undefined;
+        if (!userId) return;
+
+        setIsOpeningRandom(true);
+        try {
+            const item = await getRandomItem(userId);
+            if (!item?.Id) return;
+
+            const itemPath = getItemUrl(item.Type, item.Id, item.MediaType) ?? `/item/${item.Id}`;
+            navigate(itemPath);
+        } catch (err) {
+            console.error('Failed to open random item:', err);
+        } finally {
+            setIsOpeningRandom(false);
+        }
+    };
 
     // Helper function to determine button variant or styling
     const getButtonVariant = (path: string, libraryId?: string) => {
@@ -948,6 +972,18 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                                 {t('search')}
                             </Link>
                         </Button>
+                        
+                        <Button
+                            key="random"
+                            variant="ghost"
+                            size="sm"
+                            onClick={handleOpenRandomItem}
+                            disabled={isOpeningRandom}
+                            className="rounded-full"
+                        >
+                            <Dices className="h-4 w-4" />
+                            Random
+                        </Button>
 
                         {config?.streamystatsUrl && config?.showStreamystatsButton && (
                             <Button
@@ -1002,6 +1038,17 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                             <Link to="/search">
                                 <Search className="h-4 w-4" />
                             </Link>
+                        </Button>
+
+                        <Button
+                            key="random"
+                            variant="ghost"
+                            size="icon"
+                            onClick={handleOpenRandomItem}
+                            disabled={isOpeningRandom}
+                            className="rounded-full"
+                        >
+                            <Dices className="h-4 w-4" />
                         </Button>
 
                         {validLinks.map((link, i) => (

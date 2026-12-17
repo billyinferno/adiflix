@@ -22,6 +22,8 @@ interface SourcePickerButtonProps {
     isCurrentlyPlaying: boolean;
     playLabel: string;
     resumeLabel: string;
+    className?: string;
+    onSourceChange?: (source: MediaSource | undefined) => void;
 }
 
 const SourcePickerButton = ({
@@ -30,6 +32,8 @@ const SourcePickerButton = ({
     isCurrentlyPlaying,
     playLabel,
     resumeLabel,
+    className,
+    onSourceChange,
 }: SourcePickerButtonProps) => {
     const location = useLocation();
     const [selectedSourceId, setSelectedSourceId] = useState<string | undefined>(
@@ -40,10 +44,16 @@ const SourcePickerButton = ({
 
     const hasMultipleSources = (mediaSources?.length ?? 0) > 1;
 
+    const handleSelectSource = (source: MediaSource) => {
+        setSelectedSourceId(source.Id ?? undefined);
+        onSourceChange?.(source);
+    };
+
     return (
-        <ButtonGroup className="relative inline-flex">
-            <Button className={hasMultipleSources ? 'rounded-r-none w-min bg-adiflix hover:bg-adiflix/75 text-white font-semibold' : 'w-min bg-adiflix hover:bg-adiflix/75 text-white font-semibold'} asChild>
+        <ButtonGroup className={cn('relative flex sm:inline-flex', className)}>
+            <Button className={cn('flex-1 sm:flex-initial sm:w-min bg-adiflix hover:bg-adiflix/75 text-white font-semibold', hasMultipleSources && 'rounded-r-none')} asChild>
                 <Link
+                    className="w-full"
                     to={buildPlayerUrl(
                         selectedSource?.Id ?? itemId,
                         location.pathname + location.search
@@ -59,7 +69,7 @@ const SourcePickerButton = ({
                     <ButtonGroupSeparator />
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button className="rounded-l-none px-2 bg-adiflix hover:bg-adiflix/75 text-white" aria-label={playLabel}>
+                            <Button className="shrink-0 rounded-l-none px-2 bg-adiflix hover:bg-adiflix/75 text-white" aria-label={playLabel}>
                                 <ChevronDown className="h-4 w-4" />
                             </Button>
                         </DropdownMenuTrigger>
@@ -67,7 +77,7 @@ const SourcePickerButton = ({
                             {mediaSources?.map((source) => (
                                 <DropdownMenuItem
                                     key={source.Id}
-                                    onSelect={() => setSelectedSourceId(source.Id ?? undefined)}
+                                    onSelect={() => handleSelectSource(source ?? undefined)}
                                 >
                                     <Check
                                         className={cn(

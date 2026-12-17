@@ -1,8 +1,7 @@
-import { type BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { useTranslation } from 'react-i18next';
 import { Clapperboard, Subtitles, Volume2 } from 'lucide-react';
 import TrackSelectRow, { type TrackOption } from '@/components/TrackSelectRow';
-import { getStreamSummaries, type StreamTrackInfo } from '@/utils/mediaStreamSummary';
+import { type StreamTrackInfo } from '@/utils/mediaStreamSummary';
 
 function toTrackOptions(tracks: StreamTrackInfo[]): TrackOption[] {
     return tracks.map((track) => ({
@@ -12,7 +11,9 @@ function toTrackOptions(tracks: StreamTrackInfo[]): TrackOption[] {
 }
 
 export interface MediaStreamsCardProps {
-    item: BaseItemDto;
+    video: string[];
+    audioTracks: StreamTrackInfo[];
+    subtitleTracks: StreamTrackInfo[];
     selectedAudioIndex: number | null;
     selectedSubtitleIndex: number | null;
     onAudioChange: (index: number | null) => void;
@@ -21,7 +22,9 @@ export interface MediaStreamsCardProps {
 }
 
 const MediaStreamsCard = ({
-    item,
+    video,
+    audioTracks,
+    subtitleTracks,
     selectedAudioIndex,
     selectedSubtitleIndex,
     onAudioChange,
@@ -29,7 +32,6 @@ const MediaStreamsCard = ({
     className = '',
 }: MediaStreamsCardProps) => {
     const { t } = useTranslation('item');
-    const { video, audioTracks, subtitleTracks } = getStreamSummaries({ item });
 
     const videoText = video.length > 0 ? video.join(' · ') : '—';
     const audioOptions = toTrackOptions(audioTracks);
@@ -78,6 +80,6 @@ const MediaStreamsCard = ({
             </div>
         </div>
     );
-}
+};
 
 export default MediaStreamsCard;

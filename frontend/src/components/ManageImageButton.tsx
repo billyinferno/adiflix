@@ -7,7 +7,7 @@ import { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from './ui/dialog';
 import { Button } from './ui/button';
 import { ArrowLeft, Image, Loader2, PackageOpen, Search, Trash2, Upload } from 'lucide-react';
-import type { BaseItemDto, ImageType } from '@jellyfin/sdk/lib/generated-client/models';
+import { BaseItemKind, type BaseItemDto, type ImageType } from '@jellyfin/sdk/lib/generated-client/models';
 import { getItemImageUrl } from '@pelagica/core';
 import { Card, CardContent } from './ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -307,20 +307,22 @@ const FindImagePage = ({
     const { t } = useTranslation('item');
     const [selectedImageType, setSelectedImageType] = useState<ImageType>('Primary');
     const [includeAllLanguages, setIncludeAllLanguages] = useState(false);
+    const [includeSeries, setIncludeSeries] = useState(false);
     const [columnCount, setColumnCount] = useState(3);
     const [downloadingIndex, setDownloadingIndex] = useState<number | null>(null);
     const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
     const { searchImages, isSearching, results } = useSearchRemoteImages();
     const { downloadImage } = useDownloadRemoteImage();
 
-    const handleSearch = (imageType = selectedImageType, allLanguages = includeAllLanguages) => {
+    const handleSearch = (imageType = selectedImageType, allLanguages = includeAllLanguages, series = includeSeries) => {
         searchImages({
-            itemId: item.Id!,
+            itemId: (series ? item.ParentId! : item.Id!),
             imageType,
             includeAllLanguages: allLanguages,
         });
         setColumnCount(imageTypeColumns[imageType] || 3);
     };
+    const showSeriesButton = (item.Type === BaseItemKind.Season && item.ParentId !== '');
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -404,7 +406,7 @@ const FindImagePage = ({
                 </div>
             )}
 
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
                 <Select
                     value={selectedImageType}
                     onValueChange={(value) => {
@@ -413,7 +415,7 @@ const FindImagePage = ({
                         handleSearch(nextImageType, includeAllLanguages);
                     }}
                 >
-                    <SelectTrigger className="grow">
+                    <SelectTrigger className="w-full sm:grow">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -425,18 +427,36 @@ const FindImagePage = ({
                     </SelectContent>
                 </Select>
 
-                <div className="flex items-center space-x-2">
-                    <Switch
-                        id="all-languages"
-                        checked={includeAllLanguages}
-                        onCheckedChange={(checked) => {
-                            setIncludeAllLanguages(checked);
-                            handleSearch(selectedImageType, checked);
-                        }}
-                    />
-                    <Label htmlFor="all-languages" className="cursor-pointer">
-                        {t('include_all_languages')}
-                    </Label>
+                <div className="flex flex-wrap items-center gap-4 shrink-0">
+                    <div className="flex items-center space-x-2">
+                        <Switch
+                            id="all-languages"
+                            checked={includeAllLanguages}
+                            onCheckedChange={(checked) => {
+                                setIncludeAllLanguages(checked);
+                                handleSearch(selectedImageType, checked, includeSeries);
+                            }}
+                        />
+                        <Label htmlFor="all-languages" className="cursor-pointer">
+                            All languages
+                        </Label>
+                    </div>
+
+                    {showSeriesButton && (
+                        <div className="flex items-center space-x-2">
+                            <Switch
+                                id="all-series"
+                                checked={includeSeries}
+                                onCheckedChange={(checked) => {
+                                    setIncludeSeries(checked);
+                                    handleSearch(selectedImageType, includeAllLanguages, checked);
+                                }}
+                            />
+                            <Label htmlFor="all-series" className="cursor-pointer">
+                                Show series images
+                            </Label>
+                        </div>
+                    )}
                 </div>
             </div>
         </div>
