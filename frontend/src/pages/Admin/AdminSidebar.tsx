@@ -11,7 +11,7 @@ const navItemClass = ({ isActive }: { isActive: boolean }) =>
     cn(
         'flex items-center gap-2.5 rounded-full px-3 h-9 text-sm whitespace-nowrap transition-colors',
         'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
-        isActive && 'bg-accent text-foreground font-medium'
+        isActive && 'bg-adiflix text-foreground font-medium'
     );
 
 const SidebarLink = ({ item }: { item: AdminNavItem }) => {

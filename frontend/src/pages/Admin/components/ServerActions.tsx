@@ -23,6 +23,7 @@ interface ConfirmActionButtonProps {
     description: string;
     confirmLabel: string;
     isPending: boolean;
+    variant?: "default" | "link" | "destructive" | "outline" | "secondary" | "ghost" | "adiflix" | "adiflixOutline" | "adiflixOther" | "adiflixGhost" | "myfav" | "mysave" | "mywatch" | null | undefined;
     onConfirm: (close: () => void) => void;
 }
 
@@ -33,6 +34,7 @@ const ConfirmActionButton = ({
     description,
     confirmLabel,
     isPending,
+    variant = "outline",
     onConfirm,
 }: ConfirmActionButtonProps) => {
     const { t } = useTranslation('admin');
@@ -41,7 +43,7 @@ const ConfirmActionButton = ({
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button variant="outline" size="sm">
+                <Button variant={variant ?? "outline"} size="sm">
                     {icon}
                     {label}
                 </Button>
@@ -101,6 +103,7 @@ export const ServerActions = () => {
                 description={t('restart_confirm_description')}
                 confirmLabel={t('restart')}
                 isPending={restart.isPending}
+                variant='destructive'
                 onConfirm={(close) =>
                     restart.mutate(undefined, {
                         onSuccess: () => {
@@ -119,6 +122,7 @@ export const ServerActions = () => {
                 description={t('shutdown_confirm_description')}
                 confirmLabel={t('shutdown')}
                 isPending={shutdown.isPending}
+                variant='destructive'
                 onConfirm={(close) =>
                     shutdown.mutate(undefined, {
                         onSuccess: () => {
