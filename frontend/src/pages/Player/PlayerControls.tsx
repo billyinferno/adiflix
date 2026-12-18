@@ -114,6 +114,12 @@ const PlayerControls = ({
     const [backButtonLogoFailed, setBackButtonLogoFailed] = useState(false);
     const { config } = useConfig();
 
+    const [stepIndicator, setStepIndicator] = useState<{
+        id: number;
+        deltaSeconds: number;
+    } | null>(null);
+    const stepIdRef = useRef(0);
+
     const handleBack = () => {
         if (backUrl) {
             navigate(backUrl);
@@ -341,12 +347,18 @@ const PlayerControls = ({
         if (!player) return;
         const newTime = Math.max(0, (player.currentTime() || 0) - 10);
         player.currentTime(newTime);
+        stepIdRef.current += 1;
+        setStepIndicator({ id: stepIdRef.current, deltaSeconds: -10 });
+        resetHideTimeout();
     }, [player]);
 
     const handleSeekForward = useCallback(() => {
         if (!player) return;
         const newTime = Math.min(duration, (player.currentTime() || 0) + 10);
         player.currentTime(newTime);
+        stepIdRef.current += 1;
+        setStepIndicator({ id: stepIdRef.current, deltaSeconds: 10 });
+        resetHideTimeout();
     }, [player, duration]);
 
     usePlayerKeyboardControls({
@@ -719,6 +731,8 @@ const PlayerControls = ({
                         progressPercentage={progressPercentage}
                         bufferedPercentage={bufferedPercentage}
                         duration={duration}
+                        stepSeconds={10}
+                        stepIndicator={stepIndicator}
                         onClick={(percentage) => {
                             if (!player) return;
                             player.currentTime(percentage);
