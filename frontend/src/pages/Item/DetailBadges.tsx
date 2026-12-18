@@ -40,7 +40,7 @@ const DetailBadges = ({ item, appConfig }: DetailBadgesProps) => {
             index === 0
                 ? [badge]
                 : [
-                    <Dot color="var(--muted-foreground)"/>,
+                    <Dot key={index} color="var(--muted-foreground)"/>,
                     badge,
                 ]
         );

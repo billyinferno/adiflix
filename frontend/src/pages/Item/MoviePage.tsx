@@ -212,6 +212,9 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
                                         isCurrentlyPlaying={Boolean(isCurrentlyPlaying)}
                                         playLabel={t('play')}
                                         resumeLabel={t('resume')}
+                                        onSourceChange={(source) => {
+                                            setManualSourceId(source?.Id ?? null)
+                                        }}
                                     />
                                     <TrailerButton item={item} />
                                     <FavoriteButton
