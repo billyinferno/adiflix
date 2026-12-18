@@ -34,8 +34,7 @@ import Overview from './Overview';
 import WatchedStateBadge from '@/components/WatchedStateBadge';
 import { useStreamTrackSelection } from '@/utils/mediaStreamSummary';
 import MediaStreamsCard from '@/components/MediaStreamCard';
-
-type MediaSource = NonNullable<BaseItemDto['MediaSources']>[number];
+import { getBestMediaSource } from '@/utils/getBestMediaSource';
 
 interface EpisodePageProps {
     item: BaseItemDto;
@@ -52,17 +51,21 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
 
     const { data: seasons, isLoading: isLoadingSeasons } = useSeasons(item.SeriesId || '');
 
-    const selectedMediaSource: MediaSource | undefined = useMemo(() => {
+    const defaultMediaSource = useMemo(
+        () => getBestMediaSource(item.MediaSources),
+        [item.MediaSources]
+    );
+
+    const selectedMediaSource = useMemo(() => {
         const sources = item.MediaSources;
         if (!sources?.length) return undefined;
 
         if (manualSourceId) {
-            const matched = sources.find((s) => s.Id === manualSourceId);
-            if (matched) return matched;
+            return sources.find((s) => s.Id === manualSourceId) ?? defaultMediaSource;
         }
 
-        return sources[0];
-    }, [item.MediaSources, manualSourceId]);
+        return defaultMediaSource;
+    }, [item.MediaSources, manualSourceId, defaultMediaSource]);
 
     const effectiveSelectedSeason =
         selectedSeason ||
@@ -194,9 +197,11 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
                         {/* Actions */}
                         <div className="flex flex-wrap gap-2.5 items-center mt-2">
                             <SourcePickerButton
+                                key={item.Id}
                                 className="w-full sm:w-fit"
                                 itemId={item.Id || ''}
                                 mediaSources={item.MediaSources}
+                                selectedSourceId={selectedMediaSource?.Id ?? undefined}
                                 isCurrentlyPlaying={isCurrentlyPlaying}
                                 playLabel={t('play')}
                                 resumeLabel={t('resume')}

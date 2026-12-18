@@ -30,6 +30,7 @@ import RatingBadge from '@/components/RatingBadge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
 import { Download, EllipsisVertical, Info } from 'lucide-react';
+import { getBestMediaSource } from '@/utils/getBestMediaSource';
 
 interface MoviePageProps {
     item: BaseItemDto;
@@ -37,24 +38,26 @@ interface MoviePageProps {
     userConfiguration: UserConfiguration | undefined;
 }
 
-type MediaSource = NonNullable<BaseItemDto['MediaSources']>[number];
-
 const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
     const { t } = useTranslation('item');
     const [failedLogo, setFailedLogo] = useState(false);
+    const defaultMediaSource = useMemo(
+        () => getBestMediaSource(item.MediaSources),
+        [item.MediaSources]
+    );
+
     const [manualSourceId, setManualSourceId] = useState<string | null>(null);
 
-    const selectedMediaSource: MediaSource | undefined = useMemo(() => {
-        const sources = item?.MediaSources;
+    const selectedMediaSource = useMemo(() => {
+        const sources = item.MediaSources;
         if (!sources?.length) return undefined;
 
         if (manualSourceId) {
-            const matched = sources.find((s) => s.Id === manualSourceId);
-            if (matched) return matched;
+            return sources.find((s) => s.Id === manualSourceId) ?? defaultMediaSource;
         }
 
-        return sources[0];
-    }, [item?.MediaSources, manualSourceId]);
+        return defaultMediaSource;
+    }, [item.MediaSources, manualSourceId, defaultMediaSource]);
 
     const {
         video,
@@ -107,9 +110,11 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
                         <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-1 sm:min-w-0 sm:flex-row sm:flex-wrap sm:items-center">
                             <div className="w-full sm:w-fit [&>button]:w-full sm:[&>button]:w-auto [&>a]:w-full sm:[&>a]:w-auto">
                                 <SourcePickerButton
+                                    key={item.Id}
                                     className="w-full sm:w-fit"
                                     itemId={item.Id || ''}
                                     mediaSources={item.MediaSources}
+                                    selectedSourceId={selectedMediaSource?.Id ?? undefined}
                                     isCurrentlyPlaying={Boolean(isCurrentlyPlaying)}
                                     playLabel={t('play')}
                                     resumeLabel={t('resume')}
@@ -207,8 +212,10 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
                                 <DetailBadges item={item} appConfig={config} />
                                 <div className="flex flex-wrap gap-2.5 items-center mt-2">
                                     <SourcePickerButton
+                                        key={item.Id}
                                         itemId={item.Id || ''}
                                         mediaSources={item.MediaSources}
+                                        selectedSourceId={selectedMediaSource?.Id ?? undefined}
                                         isCurrentlyPlaying={Boolean(isCurrentlyPlaying)}
                                         playLabel={t('play')}
                                         resumeLabel={t('resume')}

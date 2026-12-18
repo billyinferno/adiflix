@@ -1,5 +1,5 @@
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, ChevronDown, Play } from 'lucide-react';
 import { Link, useLocation } from 'react-router';
 import { buildPlayerUrl } from '@/utils/playerUrl';
@@ -13,12 +13,14 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { ButtonGroup, ButtonGroupSeparator } from './ui/button-group';
+import { getBestMediaSource } from '@/utils/getBestMediaSource';
 
 type MediaSource = NonNullable<BaseItemDto['MediaSources']>[number];
 
 interface SourcePickerButtonProps {
     itemId: string;
     mediaSources?: MediaSource[] | null;
+    selectedSourceId?: string;
     isCurrentlyPlaying: boolean;
     playLabel: string;
     resumeLabel: string;
@@ -29,6 +31,7 @@ interface SourcePickerButtonProps {
 const SourcePickerButton = ({
     itemId,
     mediaSources,
+    selectedSourceId: controlledSourceId,
     isCurrentlyPlaying,
     playLabel,
     resumeLabel,
@@ -36,16 +39,21 @@ const SourcePickerButton = ({
     onSourceChange,
 }: SourcePickerButtonProps) => {
     const location = useLocation();
-    const [selectedSourceId, setSelectedSourceId] = useState<string | undefined>(
-        mediaSources?.[0]?.Id ?? undefined
+    const defaultSource = useMemo(() => getBestMediaSource(mediaSources), [mediaSources]);
+    const [internalSourceId, setInternalSourceId] = useState<string | undefined>(
+        () => defaultSource?.Id ?? undefined
     );
+
+    const activeSourceId = controlledSourceId ?? internalSourceId;
     const selectedSource =
-        mediaSources?.find((source) => source.Id === selectedSourceId) ?? mediaSources?.[0];
+        mediaSources?.find((source) => source.Id === activeSourceId) ?? defaultSource;
 
     const hasMultipleSources = (mediaSources?.length ?? 0) > 1;
 
     const handleSelectSource = (source: MediaSource) => {
-        setSelectedSourceId(source.Id ?? undefined);
+        if (controlledSourceId === undefined) {
+            setInternalSourceId(source.Id ?? undefined);
+        }
         onSourceChange?.(source);
     };
 
