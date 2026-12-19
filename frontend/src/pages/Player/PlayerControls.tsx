@@ -112,6 +112,7 @@ const PlayerControls = ({
     const [container, setContainer] = useState<HTMLElement | null>(null);
     const { data: session } = useSession(item.Id, showStats);
     const [backButtonLogoFailed, setBackButtonLogoFailed] = useState(false);
+    const gotLogo = item.ParentLogoImageTag !== undefined ? true : false;
     const { config } = useConfig();
 
     const [stepIndicator, setStepIndicator] = useState<{
@@ -459,7 +460,7 @@ const PlayerControls = ({
                     <Button variant="adiflixGhost" onClick={handleBack}>
                         <ArrowLeft />
                     </Button>
-                    {backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
+                    {!gotLogo || backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
                         <h1>{title}</h1>
                     ) : (
                         <img

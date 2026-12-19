@@ -72,6 +72,7 @@ const MediaBarRow = ({
     const [activeIndex, setActiveIndex] = useState(0);
     const [backdropError, setBackdropError] = useState(false);
     const [logoError, setLogoError] = useState(false);
+    const [gotLogo, setGotLogo] = useState(true);
     const navigate = useNavigate();
     const containerRef = useRef<HTMLDivElement>(null);
 
@@ -91,6 +92,7 @@ const MediaBarRow = ({
     useEffect(() => {
         setBackdropError(false);
         setLogoError(false);
+        setGotLogo(activeItem?.ImageTags!["Logo"] !== undefined);
     }, [activeItem?.Id]);
 
     if (!isLoading && (!items || items.length === 0)) {
@@ -149,7 +151,7 @@ const MediaBarRow = ({
                                 key={activeItem.Id}
                                 className="flex flex-col gap-3 animate-in fade-in duration-500"
                             >
-                                {!logoError && activeItem.Id ? (
+                                {gotLogo && !logoError && activeItem.Id ? (
                                     <img
                                         src={getLogoUrl(
                                             activeItem.Id,

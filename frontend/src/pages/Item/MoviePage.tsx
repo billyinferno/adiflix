@@ -45,6 +45,7 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
         () => getBestMediaSource(item.MediaSources),
         [item.MediaSources]
     );
+    const gotLogo = item.ImageTags!["Logo"] !== undefined ? true : false;
 
     const [manualSourceId, setManualSourceId] = useState<string | null>(null);
 
@@ -88,7 +89,7 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
                 <div className="flex w-full flex-col gap-3 lg:hidden">
                     <div className="flex w-full flex-1 items-center">
                         {/* Title Logo / Text */}
-                        {!failedLogo && item.Id ? (
+                        {gotLogo && !failedLogo && item.Id ? (
                             <img
                                 src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
                                 alt={item.Name || ''}
@@ -193,7 +194,7 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
                             {/* Logo takes the remaining vertical space */}
                             <div className="flex flex-1 items-center">
                                 {/* Title Logo / Text */}
-                                {!failedLogo && item.Id ? (
+                                {gotLogo && !failedLogo && item.Id ? (
                                     <img
                                         src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
                                         alt={item.Name || ''}
