@@ -161,7 +161,7 @@ const MediaBar = ({
                                         {/* Mobile Layout (< lg) */}
                                         <div className="flex w-full flex-col gap-2 lg:hidden">
                                             <div className="flex w-full flex-1 items-center">
-                                                {getLogoUrl(item.Id!) && !logoErrors.has(item.Id!) ? (
+                                                {item.ImageTags!["Logo"] !== undefined && !logoErrors.has(item.Id!) ? (
                                                     <img
                                                         src={getLogoUrl(
                                                             item.Id!,
@@ -306,7 +306,7 @@ const MediaBar = ({
                                             <div className="flex min-w-0 w-full flex-col justify-between gap-4 self-stretch">
                                                 {/* Logo takes the remaining vertical space */}
                                                 <div className="flex flex-1 items-center">
-                                                    {getLogoUrl(item.Id!) && !logoErrors.has(item.Id!) ? (
+                                                    {item.ImageTags!["Logo"] !== undefined && !logoErrors.has(item.Id!) ? (
                                                         <img
                                                             src={getLogoUrl(
                                                                 item.Id!,

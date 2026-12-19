@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import type { BaseItemDto, TrickplayInfoDto } from '@jellyfin/sdk/lib/generated-client';
 import { getTrickplayImageUrl, formatPlayTime } from '@pelagica/core';
 
@@ -7,8 +7,11 @@ interface ProgressBarProps {
     progressPercentage: number; // Actual playing progress from player (0-100)
     bufferedPercentage: number;
     duration: number;
-    onClick: (percentage: number) => void; // Triggered on click
-    onSeek: (percentage: number) => void; // Trigerred on seek
+    stepSeconds?: number; // Default: 10
+    /** Optional external delta trigger (e.g. from VideoPlayer's global hotkey handler) */
+    stepIndicator?: { id: number; deltaSeconds: number } | null;
+    onClick: (percentage: number) => void; // Triggered on click (seconds)
+    onSeek: (percentage: number) => void; // Triggered on seek (0-100)
 }
 
 function getPrimaryTrickplayInfo(trickplay?: BaseItemDto['Trickplay']) {
@@ -51,6 +54,8 @@ function ProgressBar({
     progressPercentage,
     bufferedPercentage,
     duration,
+    stepSeconds = 10,
+    stepIndicator,
     onClick,
     onSeek,
 }: ProgressBarProps) {
@@ -58,7 +63,55 @@ function ProgressBar({
     const [hoverPosition, setHoverPosition] = useState<number>(0);
     const [isScrubbing, setIsScrubbing] = useState(false);
     const [scrubPercentage, setScrubPercentage] = useState(0);
+
+    const [stepDelta, setStepDelta] = useState<number | null>(null);
+    const stepTimerRef = useRef<number | null>(null);
+    const lastIndicatorIdRef = useRef<number | null>(null);
     const progressRef = useRef<HTMLDivElement>(null);
+
+    const triggerStepIndicator = useCallback((delta: number) => {
+        setStepDelta((prev) => (prev ?? 0) + delta);
+
+        if (stepTimerRef.current !== null) {
+            window.clearTimeout(stepTimerRef.current);
+        }
+        stepTimerRef.current = window.setTimeout(() => {
+            setStepDelta(null);
+            stepTimerRef.current = null;
+        }, 700);
+    }, []);
+
+    // Support external arrow-key / shortcut seeks from VideoPlayer
+    useEffect(() => {
+        if (!stepIndicator) return;
+        if (lastIndicatorIdRef.current === stepIndicator.id) return;
+        lastIndicatorIdRef.current = stepIndicator.id;
+        triggerStepIndicator(stepIndicator.deltaSeconds);
+    }, [stepIndicator, triggerStepIndicator]);
+
+    useEffect(() => {
+        return () => {
+            if (stepTimerRef.current !== null) {
+                window.clearTimeout(stepTimerRef.current);
+            }
+        };
+    }, []);
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!duration) return;
+
+        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            console.log("AAAA");
+            e.preventDefault();
+            const delta = e.key === 'ArrowRight' ? stepSeconds : -stepSeconds;
+            const currentSeconds = (progressPercentage / 100) * duration;
+            const nextSeconds = Math.max(0, Math.min(duration, currentSeconds + delta));
+            const nextPercent = (nextSeconds / duration) * 100;
+
+            triggerStepIndicator(delta);
+            onSeek(nextPercent);
+        }
+    };
 
     const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
         if (!progressRef.current) return;
@@ -77,7 +130,6 @@ function ProgressBar({
         setHoverPosition(x);
     };
 
-    // Calculates 0-100 percentage based on pointer X position relative to track
     const getPercentageFromEvent = (clientX: number) => {
         if (!progressRef.current) return 0;
         const rect = progressRef.current.getBoundingClientRect();
@@ -88,9 +140,8 @@ function ProgressBar({
 
     const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         e.preventDefault();
-        // Locks mouse movements to this element so drag continues even off-track
         e.currentTarget.setPointerCapture(e.pointerId);
-        
+
         setIsScrubbing(true);
         const newPercent = getPercentageFromEvent(e.clientX);
         setScrubPercentage(newPercent);
@@ -105,11 +156,9 @@ function ProgressBar({
     const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
         if (!isScrubbing) return;
         e.currentTarget.releasePointerCapture(e.pointerId);
-        
+
         const finalPercent = getPercentageFromEvent(e.clientX);
         setIsScrubbing(false);
-        
-        // Commit the actual seek position to your player
         onSeek(finalPercent);
     };
 
@@ -118,11 +167,21 @@ function ProgressBar({
     };
 
     const displayPercentage = isScrubbing ? scrubPercentage : progressPercentage;
+    const isStepActive = stepDelta !== null && stepDelta !== 0;
+    const stepLabel =
+        stepDelta && stepDelta > 0 ? `+${stepDelta}` : stepDelta ? `${stepDelta}` : '';
 
     return (
         <div
             ref={progressRef}
-            className="w-full h-3 rounded cursor-pointer mb-4 transition-all relative"
+            role="slider"
+            tabIndex={0}
+            aria-label="Seek bar"
+            aria-valuemin={0}
+            aria-valuemax={Math.round(duration || 0)}
+            aria-valuenow={Math.round((displayPercentage / 100) * (duration || 0))}
+            className="group w-full h-7 flex items-center rounded cursor-pointer mb-3 transition-all relative focus:outline-none"
+            onKeyDown={handleKeyDown}
             onClick={handleProgressClick}
             onMouseMove={handleProgressHover}
             onMouseLeave={handleProgressLeave}
@@ -131,35 +190,50 @@ function ProgressBar({
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerUp}
         >
-            {/* Actually visible bar that's smaller for better asthetics */}
-            <div className="absolute top-1 left-0 w-full h-1 bg-gray-600 rounded pointer-events-none z-0" />
-            {/* buffered progress */}
-             <div
-                 className="absolute top-1 left-0 h-1 bg-gray-500 rounded pointer-events-none z-5"
-                 style={{ width: `${bufferedPercentage}%` }}
-             />
-            {/* Bar that shows the hovered time */}
+            {/* Track */}
+            <div className="absolute left-0 w-full h-1 bg-white/30 rounded pointer-events-none z-0" />
+            {/* Buffered progress */}
             <div
-                className="absolute top-1 left-0 h-1 bg-white/20 rounded pointer-events-none z-10"
+                className="absolute left-0 h-1 bg-white/50 rounded pointer-events-none z-5"
+                style={{ width: `${bufferedPercentage}%` }}
+            />
+            {/* Hover preview bar */}
+            <div
+                className="absolute left-0 h-1 bg-white/20 rounded pointer-events-none z-10"
                 style={{
                     width:
-                        hoverTime !== null ? `${(hoverTime / duration) * 100}%` : '0%',
+                        hoverTime !== null && duration ? `${(hoverTime / duration) * 100}%` : '0%',
                 }}
             />
-            {/* current progress */}
+            {/* Current progress + Pill Scrubber Thumb */}
             <div
-                className={`absolute top-1 left-0 h-1 bg-brand rounded pointer-events-none z-15 ${isScrubbing ? 'transition-none' : 'transition-[width] duration-250 ease-linear'}`}
+                className={`absolute left-0 h-1 bg-brand rounded pointer-events-none z-15 ${
+                    isScrubbing
+                        ? 'transition-none'
+                        : 'transition-[width] duration-200 ease-out'
+                }`}
                 style={{ width: `${displayPercentage}%` }}
             >
-                {/* Scrubber Thumb (Circle Indicator) */}
-                <div className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3.5 h-3.5 bg-brand rounded-full shadow-md transition-transform duration-150 group-hover:scale-125" />
+                <div
+                    className={[
+                        'absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2',
+                        'flex items-center justify-center rounded-full shadow-lg',
+                        'transition-all duration-150 ease-out',
+                        isStepActive
+                            ? 'h-7 min-w-12 px-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#ff0033] to-[#ff1e56] scale-100'
+                            : 'w-3.5 h-3.5 bg-brand group-hover:scale-125',
+                    ].join(' ')}
+                >
+                    {isStepActive && <span>{stepLabel}</span>}
+                </div>
             </div>
-            {/* Hopper Preview */}
+
+            {/* Trickplay Preview */}
             {hoverTime !== null &&
                 item.Trickplay &&
                 (() => {
                     const trickplayInfo = getPrimaryTrickplayInfo(item.Trickplay);
-                    if (!trickplayInfo || hoverTime === null) return null;
+                    if (!trickplayInfo || !duration) return null;
 
                     const { imageIndex, x, y, width, height } = getTrickplayTile(
                         hoverTime,
@@ -175,7 +249,7 @@ function ProgressBar({
 
                     return (
                         <div
-                            className="absolute bottom-4 -translate-x-1/2 text-white pointer-events-none z-40 flex flex-col items-center"
+                            className="absolute bottom-8 -translate-x-1/2 text-white pointer-events-none z-40 flex flex-col items-center"
                             style={{ left: `${clampedPosition}px` }}
                         >
                             <div
@@ -210,6 +284,4 @@ function ProgressBar({
     );
 }
 
-export {
-    ProgressBar
-}
+export { ProgressBar };

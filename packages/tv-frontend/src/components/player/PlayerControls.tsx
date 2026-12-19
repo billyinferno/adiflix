@@ -120,6 +120,7 @@ const PlayerControls = forwardRef<PlayerControlsHandle, PlayerControlsProps>(
         const playPauseFocusKey = `${useLayerId()}:player-play-pause`;
         const { reportProgress } = useReportPlaybackProgress();
         const [backButtonLogoFailed, setBackButtonLogoFailed] = useState(false);
+        const gotLogo = item.ParentLogoImageTag !== undefined ? true : false;
 
         const markItemAsCompleted = useCallback(
             (itemId: string | undefined) => {
@@ -380,7 +381,7 @@ const PlayerControls = forwardRef<PlayerControlsHandle, PlayerControlsProps>(
                     <FocusableButton variant="ghost" floating onClick={() => navigate(-1)}>
                         <ArrowLeft />
                     </FocusableButton>
-                    {backButtonLogoFailed ? (
+                    {!gotLogo || backButtonLogoFailed ? (
                         <h1>{title}</h1>
                     ) : (
                         <img

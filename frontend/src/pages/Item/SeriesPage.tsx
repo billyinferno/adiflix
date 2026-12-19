@@ -51,6 +51,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
     const [selectedSeason, setSelectedSeason] = useState<string | null>(null);
     const { data: seasons, isLoading, error } = useSeasons(item.Id || '');
     const [failedLogo, setFailedLogo] = useState(false);
+    const gotLogo = item.ImageTags!["Logo"] !== undefined ? true : false;
 
     const { data: upcomingEpisodes } = useUpcomingEpisodes(item.Id || '');
 
@@ -107,7 +108,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                 <div className="flex w-full flex-col gap-3 lg:hidden">
                     <div className="flex w-full flex-1 items-center">
                         {/* Title Logo / Text */}
-                        {!failedLogo && item.Id ? (
+                        {gotLogo && !failedLogo && item.Id ? (
                             <img
                                 src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
                                 alt={item.Name || ''}
@@ -194,7 +195,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                         {/* Logo takes the remaining vertical space */}
                         <div className="flex flex-1 items-center">
                             {/* Title Logo / Text */}
-                            {!failedLogo && item.Id ? (
+                            {gotLogo && !failedLogo && item.Id ? (
                                 <img
                                     src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
                                     alt={item.Name || ''}

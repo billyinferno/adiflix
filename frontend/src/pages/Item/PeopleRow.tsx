@@ -53,7 +53,7 @@ const PeopleRow = memo(
                             className="group min-w-30 w-30"
                         >
                             <div className="aspect-square w-full rounded-full overflow-hidden">
-                                {profilePictureErrors[person.Id!] ? (
+                                {person.PrimaryImageTag === undefined || profilePictureErrors[person.Id!] ? (
                                     <div className="bg-muted w-full h-full flex items-center justify-center rounded-full text-2xl">
                                         {person.Name ? (
                                             person.Name.split(' ')

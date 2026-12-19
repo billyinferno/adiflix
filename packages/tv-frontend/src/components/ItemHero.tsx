@@ -49,6 +49,7 @@ const ItemHero = ({
     const [postersFailed, setPostersFailed] = useState(false);
     const [isPosterLoaded, setIsPosterLoaded] = useState(false);
     const [failedLogo, setFailedLogo] = useState(false);
+    const gotLogo = item?.ImageTags!["Logo"] !== undefined ? true : false;
     const containerRef = useRef<HTMLDivElement>(null);
 
     const handleButtonRowFocusChange = useCallback((hasFocus: boolean) => {
@@ -140,7 +141,7 @@ const ItemHero = ({
                 </div>
 
                 <div className="flex flex-1 flex-col gap-3">
-                    {!failedLogo && item.Id ? (
+                    {gotLogo && !failedLogo && item.Id ? (
                         <img
                             src={getLogoUrl(item.Id, { maxHeight: 350 }, item.ImageTags?.Logo)}
                             alt={item.Name || ''}

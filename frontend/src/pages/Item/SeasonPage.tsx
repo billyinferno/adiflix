@@ -45,6 +45,7 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
     const { data: upcomingEpisodes } = useUpcomingEpisodes(item.Id || '');
     const [isPosterLoaded, setIsPosterLoaded] = useState(false);
     const [failedLogo, setFailedLogo] = useState(false);
+    const gotLogo = item.ImageTags!["Logo"] !== undefined ? true : false;
     const { data: firstSeasonEpisodes } = useEpisodes(item.SeriesId || '');
 
     const effectiveSelectedSeason =
@@ -126,7 +127,7 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
                         </div>
 
                         {/* Title */}
-                        {!failedLogo && item.Id ? (
+                        {gotLogo && !failedLogo && item.Id ? (
                             <img
                                 src={getLogoUrl(item.Id, { maxHeight: 150 }, item.ImageTags?.Logo)}
                                 alt={item.Name || ''}

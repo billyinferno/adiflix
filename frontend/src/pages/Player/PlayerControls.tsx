@@ -113,12 +113,19 @@ const PlayerControls = ({
     const [container, setContainer] = useState<HTMLElement | null>(null);
     const { data: session } = useSession(item.Id, showStats);
     const [backButtonLogoFailed, setBackButtonLogoFailed] = useState(false);
+    const gotLogo = item.ParentLogoImageTag !== undefined ? true : false;
     const { config } = useConfig();
     const playerRef = useRef<MoviElement | null>(player);
 
     useEffect(() => {
         playerRef.current = player;
     }, [player]);
+
+    const [stepIndicator, setStepIndicator] = useState<{
+        id: number;
+        deltaSeconds: number;
+    } | null>(null);
+    const stepIdRef = useRef(0);
 
     const handleBack = () => {
         if (backUrl) {
@@ -387,18 +394,22 @@ const PlayerControls = ({
     };
 
     const handleSeekBackward = useCallback(() => {
-        const el = playerRef.current;
-        if (!el) return;
-        const newTime = Math.max(0, (el.currentTime || 0) - 10);
-        el.currentTime = newTime;
-    }, []);
+        if (!player) return;
+        const newTime = Math.max(0, (player.currentTime() || 0) - 10);
+        player.currentTime(newTime);
+        stepIdRef.current += 1;
+        setStepIndicator({ id: stepIdRef.current, deltaSeconds: -10 });
+        resetHideTimeout();
+    }, [player]);
 
     const handleSeekForward = useCallback(() => {
-        const el = playerRef.current;
-        if (!el) return;
-        const newTime = Math.min(duration, (el.currentTime || 0) + 10);
-        el.currentTime = newTime;
-    }, [duration]);
+        if (!player) return;
+        const newTime = Math.min(duration, (player.currentTime() || 0) + 10);
+        player.currentTime(newTime);
+        stepIdRef.current += 1;
+        setStepIndicator({ id: stepIdRef.current, deltaSeconds: 10 });
+        resetHideTimeout();
+    }, [player, duration]);
 
     usePlayerKeyboardControls({
         togglePlay,
@@ -511,7 +522,7 @@ const PlayerControls = ({
                     <Button variant="adiflixGhost" onClick={handleBack}>
                         <ArrowLeft />
                     </Button>
-                    {backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
+                    {!gotLogo || backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
                         <h1>{title}</h1>
                     ) : (
                         <img
@@ -782,7 +793,9 @@ const PlayerControls = ({
                         item={item}
                         progressPercentage={progressPercentage}
                         bufferedPercentage={bufferedPercentage}
-                        duration={effectiveDuration}
+                        duration={duration}
+                        stepSeconds={10}
+                        stepIndicator={stepIndicator}
                         onClick={(percentage) => {
                             if (!playerRef.current) return;
                             playerRef.current.currentTime = percentage;

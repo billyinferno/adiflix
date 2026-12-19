@@ -71,21 +71,24 @@ const PersonPageContent = ({ item, t }: PersonPageProps) => {
     const { config } = useConfig();
     const [isOverviewExpanded, setIsOverviewExpanded] = useState(false);
     const [primaryImageError, setPrimaryImageError] = useState(false);
+    const gotPrimaryImage = item.ImageTags!["Primary"] !== undefined ? true : false;
 
     useEffect(() => {
         setBackground(
             <div className="fixed top-0 left-0 w-full h-full -z-20 overflow-hidden">
-                <div className="absolute inset-0">
-                    <img
-                        src={getPrimaryImageUrl(
-                            item.Id || '',
-                            { width: 400, height: 600 },
-                            item.ImageTags?.Primary
-                        )}
-                        alt={item.Name + ' Backdrop'}
-                        className="w-full h-full object-cover blur-3xl scale-110 opacity-40"
-                    />
-                </div>
+                {gotPrimaryImage && (
+                    <div className="absolute inset-0">
+                        <img
+                            src={getPrimaryImageUrl(
+                                item.Id || '',
+                                { width: 400, height: 600 },
+                                item.ImageTags?.Primary
+                            )}
+                            alt={item.Name + ' Backdrop'}
+                            className="w-full h-full object-cover blur-3xl scale-110 opacity-40"
+                        />
+                    </div>
+                )}
                 <div className="absolute inset-0 bg-linear-to-b from-background/80 via-background/50 to-background" />
                 <div className="absolute inset-0 bg-linear-to-t from-background via-transparent to-transparent" />
             </div>
@@ -94,7 +97,7 @@ const PersonPageContent = ({ item, t }: PersonPageProps) => {
         return () => {
             setBackground(null);
         };
-    }, [item.Id, item.Name, item.ImageTags?.Primary, setBackground]);
+    }, [gotPrimaryImage, item.Id, item.Name, item.ImageTags?.Primary, setBackground]);
 
     const birthPlace = item.ProductionLocations
         ? item.ProductionLocations.filter(Boolean).join(', ')
@@ -105,7 +108,7 @@ const PersonPageContent = ({ item, t }: PersonPageProps) => {
             <div className="bg-background/30 backdrop-blur-md p-4 sm:p-8 rounded-md w-full flex flex-col gap-8">
                 <div className="flex flex-col md:flex-row gap-6 max-w-7xl">
                     <div className="relative w-60 min-w-60 h-90 sm:w-72 sm:min-w-72 sm:h-108 hidden sm:block">
-                        {!primaryImageError ? (
+                        {gotPrimaryImage && !primaryImageError ? (
                             <>
                                 <img
                                     src={getPrimaryImageUrl(
