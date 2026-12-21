@@ -5,12 +5,11 @@ import { getTrickplayImageUrl, formatPlayTime } from '@pelagica/core';
 interface ProgressBarProps {
     item: BaseItemDto;
     progressPercentage: number; // Actual playing progress from player (0-100)
+    pendingSeekPercentage?: number | null; // Optimistic seek target from keyboard/step/remote (0-100)
     bufferedPercentage: number;
     duration: number;
-    stepSeconds?: number; // Default: 10
-    /** Optional external delta trigger (e.g. from VideoPlayer's global hotkey handler) */
     stepIndicator?: { id: number; deltaSeconds: number } | null;
-    onClick: (percentage: number) => void; // Triggered on click (seconds)
+    onClick: (seconds: number) => void; // Triggered on click (seconds)
     onSeek: (percentage: number) => void; // Triggered on seek (0-100)
 }
 
@@ -52,9 +51,9 @@ function getTrickplayTile(time: number, trickplay: TrickplayInfoDto) {
 function ProgressBar({
     item,
     progressPercentage,
+    pendingSeekPercentage = null,
     bufferedPercentage,
     duration,
-    stepSeconds = 10,
     stepIndicator,
     onClick,
     onSeek,
@@ -63,10 +62,12 @@ function ProgressBar({
     const [hoverPosition, setHoverPosition] = useState<number>(0);
     const [isScrubbing, setIsScrubbing] = useState(false);
     const [scrubPercentage, setScrubPercentage] = useState(0);
+    const [allowTransition, setAllowTransition] = useState(false);
 
     const [stepDelta, setStepDelta] = useState<number | null>(null);
     const stepTimerRef = useRef<number | null>(null);
     const lastIndicatorIdRef = useRef<number | null>(null);
+    const skipNextClickRef = useRef(false);
     const progressRef = useRef<HTMLDivElement>(null);
 
     const triggerStepIndicator = useCallback((delta: number) => {
@@ -81,44 +82,15 @@ function ProgressBar({
         }, 700);
     }, []);
 
-    // Support external arrow-key / shortcut seeks from VideoPlayer
-    useEffect(() => {
-        if (!stepIndicator) return;
-        if (lastIndicatorIdRef.current === stepIndicator.id) return;
-        lastIndicatorIdRef.current = stepIndicator.id;
-        triggerStepIndicator(stepIndicator.deltaSeconds);
-    }, [stepIndicator, triggerStepIndicator]);
-
-    useEffect(() => {
-        return () => {
-            if (stepTimerRef.current !== null) {
-                window.clearTimeout(stepTimerRef.current);
-            }
-        };
-    }, []);
-
-    const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-        if (!duration) return;
-
-        if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-            console.log("AAAA");
-            e.preventDefault();
-            const delta = e.key === 'ArrowRight' ? stepSeconds : -stepSeconds;
-            const currentSeconds = (progressPercentage / 100) * duration;
-            const nextSeconds = Math.max(0, Math.min(duration, currentSeconds + delta));
-            const nextPercent = (nextSeconds / duration) * 100;
-
-            triggerStepIndicator(delta);
-            onSeek(nextPercent);
-        }
-    };
-
     const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (!progressRef.current) return;
+        if (skipNextClickRef.current) {
+            skipNextClickRef.current = false;
+            return;
+        }
+        if (!progressRef.current || !duration) return;
         const rect = progressRef.current.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const percentage = x / rect.width;
-        onClick(percentage * duration);
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        onClick(ratio * duration);
     };
 
     const handleProgressHover = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -158,18 +130,50 @@ function ProgressBar({
         e.currentTarget.releasePointerCapture(e.pointerId);
 
         const finalPercent = getPercentageFromEvent(e.clientX);
+        skipNextClickRef.current = true;
         setIsScrubbing(false);
         onSeek(finalPercent);
+    };
+
+    const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+        skipNextClickRef.current = false;
+        setIsScrubbing(false);
     };
 
     const handleProgressLeave = () => {
         setHoverTime(null);
     };
 
-    const displayPercentage = isScrubbing ? scrubPercentage : progressPercentage;
+    const displayPercentage = isScrubbing
+        ? scrubPercentage
+        : (pendingSeekPercentage ?? progressPercentage);
     const isStepActive = stepDelta !== null && stepDelta !== 0;
     const stepLabel =
         stepDelta && stepDelta > 0 ? `+${stepDelta}` : stepDelta ? `${stepDelta}` : '';
+    
+    useEffect(() => {
+        if (!stepIndicator) return;
+        if (lastIndicatorIdRef.current === stepIndicator.id) return;
+        lastIndicatorIdRef.current = stepIndicator.id;
+        triggerStepIndicator(stepIndicator.deltaSeconds);
+    }, [stepIndicator, triggerStepIndicator]);
+
+    useEffect(() => {
+        return () => {
+            if (stepTimerRef.current !== null) {
+                window.clearTimeout(stepTimerRef.current);
+            }
+        };
+    }, []);
+
+    useEffect(() => {
+        setAllowTransition(false);
+        const raf = requestAnimationFrame(() => setAllowTransition(true));
+        return () => cancelAnimationFrame(raf);
+    }, [item.Id, duration > 0]);
 
     return (
         <div
@@ -181,14 +185,13 @@ function ProgressBar({
             aria-valuemax={Math.round(duration || 0)}
             aria-valuenow={Math.round((displayPercentage / 100) * (duration || 0))}
             className="group w-full h-7 flex items-center rounded cursor-pointer mb-3 transition-all relative focus:outline-none"
-            onKeyDown={handleKeyDown}
             onClick={handleProgressClick}
             onMouseMove={handleProgressHover}
             onMouseLeave={handleProgressLeave}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
         >
             {/* Track */}
             <div className="absolute left-0 w-full h-1 bg-white/30 rounded pointer-events-none z-0" />
@@ -208,7 +211,7 @@ function ProgressBar({
             {/* Current progress + Pill Scrubber Thumb */}
             <div
                 className={`absolute left-0 h-1 bg-brand rounded pointer-events-none z-15 ${
-                    isScrubbing
+                    isScrubbing || pendingSeekPercentage !== null || !allowTransition
                         ? 'transition-none'
                         : 'transition-[width] duration-200 ease-out'
                 }`}

@@ -1,16 +1,64 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MoviPlayer, MoviTrack, type MoviElement } from 'movi-player/react';
+import { 
+    type SubtitleTrack,
+    getSubtitleLangKey,
+    syncExternalSubtitleOverlay,
+    syncInnerSubtitleTracks
+ } from '@/utils/moviSubtitleBridge';
 
 const END_OF_STREAM_MARGIN_SECONDS = 0.1;
 const SEEK_TOLERANCE_SECONDS = 0.25;
 
-export interface SubtitleTrack {
-    src: string;
-    srclang: string;
-    label: string;
-    default?: boolean;
-    format?: 'vtt' | 'srt';
-}
+const SUBTITLE_OVERRIDE_CSS = `
+    .movi-subtitle-overlay.movi-subtitle-format-vtt {
+        inset: auto 0 0 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        padding: 0 2rem calc(clamp(4.5rem, 10vh, 7.5rem) + env(safe-area-inset-bottom, 0px)) !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: flex-end !important;
+        align-items: center !important;
+        text-align: center !important;
+        transform: none !important;
+        z-index: 10 !important;
+    }
+
+    .movi-subtitle-overlay.movi-subtitle-format-vtt .movi-subtitle-anchor {
+        position: static !important;
+        left: auto !important;
+        right: auto !important;
+        padding: 0 !important;
+        margin: 0 auto !important;
+        width: fit-content !important;
+        max-width: min(85vw, 64rem) !important;
+        align-self: center !important;
+        transform: none !important;
+    }
+
+    .movi-subtitle-overlay.movi-subtitle-format-vtt .movi-subtitle-block,
+    .movi-subtitle-overlay.movi-subtitle-format-vtt .movi-subtitle-line,
+    .movi-subtitle-overlay.movi-subtitle-format-vtt .movi-subtitle-new {
+        width: 100% !important;
+        margin-inline: auto !important;
+        text-align: center !important;
+    }
+
+    .movi-subtitle-overlay.movi-subtitle-format-vtt .movi-subtitle-block {
+        background: rgba(0, 0, 0, 0.75) !important;
+        padding: 0.25em 0.65em !important;
+        border-radius: 0.25rem !important;
+    }
+
+    .movi-subtitle-overlay.movi-subtitle-format-vtt .movi-subtitle-line,
+    .movi-subtitle-overlay.movi-subtitle-format-vtt .movi-subtitle-new {
+        background: transparent !important;
+        box-shadow: none !important;
+    }
+`;
 
 interface VideoPlayerProps {
     src: string;
@@ -23,8 +71,25 @@ interface VideoPlayerProps {
     subtitleTrackIndex: number | null;
 }
 
-const getSubtitleLangKey = (subtitle: SubtitleTrack, index: number): string =>
-    `${subtitle.srclang || 'und'}-${index}`;
+const attachSubtitleOverride = (playerHost: Element | null) => {
+    const shadow = playerHost?.shadowRoot;
+    if (!shadow) return () => {};
+
+    const existing = shadow.querySelector('style[data-adiflix-vtt-fix="true"]');
+    if (existing) {
+        existing.textContent = SUBTITLE_OVERRIDE_CSS;
+        return () => existing.remove();
+    }
+
+    const styleEl = document.createElement('style');
+    styleEl.setAttribute('data-adiflix-vtt-fix', 'true');
+    styleEl.textContent = SUBTITLE_OVERRIDE_CSS;
+    shadow.appendChild(styleEl);
+
+    return () => {
+        styleEl.remove();
+    };
+}
 
 const seekToValidPosition = (player: MoviElement, requestedSeconds: number): boolean => {
     if (!Number.isFinite(requestedSeconds) || requestedSeconds < 0) {
@@ -89,9 +154,9 @@ const VideoPlayer = ({
     pendingAudioSwitchSeekRef,
     subtitleTrackIndex,
 }: VideoPlayerProps) => {
-    const playerRef = useRef<MoviElement | null>(null);
     const [playerEl, setPlayerEl] = useState<MoviElement | null>(null);
     const hasSeekedRef = useRef(false);
+    const wasPlayingBeforeSwitchRef = useRef(false);
     const startTicksRef = useRef(startTicks);
     const onPlaybackErrorRef = useRef(onPlaybackError);
     const onReadyRef = useRef(onReady);
@@ -120,7 +185,6 @@ const VideoPlayer = ({
     }, [src]);
 
     const handlePlayerReady = useCallback((el: MoviElement) => {
-        playerRef.current = el;
         setPlayerEl(el);
         onReadyRef.current?.(el);
     }, []);
@@ -129,6 +193,33 @@ const VideoPlayer = ({
         console.error('movi-player playback error:', error);
         onPlaybackErrorRef.current?.(error);
     }, []);
+
+    useEffect(() => {
+        const player = playerEl;
+        if (!player || !player.isConnected || !src) return;
+        if (subtitleTrackIndex === null || !subtitles?.length) {
+            syncExternalSubtitleOverlay(player);
+            return;
+        }
+
+        syncExternalSubtitleOverlay(player);
+        const timer = window.setInterval(() => {
+            if ((player as MoviElement & { seeking?: boolean }).seeking) return;
+            syncExternalSubtitleOverlay(player);
+        }, 100);
+
+        return () => window.clearInterval(timer);
+    }, [playerEl, src, subtitleTrackIndex, subtitles?.length]);
+
+    useEffect(() => {
+        const player = playerEl;
+        if (!player || !player.isConnected || !src) return;
+
+        const detach = attachSubtitleOverride(player);
+        return () => {
+            detach();
+        };
+    }, [playerEl, src]);
 
     // Manage source-change seeking, autoplay preservation, and teardown
     useEffect(() => {
@@ -141,12 +232,13 @@ const VideoPlayer = ({
         }
 
         const isAudioSwitch = pendingAudioSwitchSeekRef.current !== null;
-        const shouldAutoplay = !isAudioSwitch || !player.paused;
+        const shouldAutoplay = isAudioSwitch ? wasPlayingBeforeSwitchRef.current : true;
 
         let seekTo: number | null = null;
         let isResumeSeek = false;
 
         if (isAudioSwitch) {
+            wasPlayingBeforeSwitchRef.current = !player.paused;
             seekTo = pendingAudioSwitchSeekRef.current;
             pendingAudioSwitchSeekRef.current = null;
         } else if (!hasSeekedRef.current && startTicksRef.current > 0) {
@@ -156,12 +248,16 @@ const VideoPlayer = ({
 
         const syncSubtitleSelection = () => {
             if (!player.isConnected) return;
-            const activeIndex = subtitleTrackIndexRef.current;
+
             const tracks = subtitlesRef.current;
+            syncInnerSubtitleTracks(player, tracks);
+
+            const activeIndex = subtitleTrackIndexRef.current;
             const langKey =
                 activeIndex !== null && tracks?.[activeIndex]
                     ? getSubtitleLangKey(tracks[activeIndex], activeIndex)
                     : null;
+
             void player.selectSubtitleLang(langKey);
         };
 
@@ -185,7 +281,7 @@ const VideoPlayer = ({
             };
 
             const performInitialSeek = () => {
-                if (didSeek || !hasLoadedNewMetadata || !player.isConnected) return;
+                if (didSeek || (!hasLoadedNewMetadata && player.readyState < 1) || !player.isConnected) return;
 
                 if (!seekToValidPosition(player, target)) {
                     maybeAutoplay();
@@ -234,8 +330,10 @@ const VideoPlayer = ({
 
     // Sync active subtitle selection with movi-player
     useEffect(() => {
-        const player = playerRef.current;
+        const player = playerEl;
         if (!player || !player.isConnected || !src) return;
+
+        syncInnerSubtitleTracks(player, subtitles);
 
         const langKey =
             subtitleTrackIndex !== null && subtitles?.[subtitleTrackIndex]
@@ -243,7 +341,7 @@ const VideoPlayer = ({
                 : null;
 
         void player.selectSubtitleLang(langKey);
-    }, [subtitleTrackIndex, subtitles, src]);
+    }, [playerEl, subtitleTrackIndex, subtitles, src]);
 
     return (
         <div
@@ -271,7 +369,6 @@ const VideoPlayer = ({
                         srcLang={getSubtitleLangKey(subtitle, index)}
                         label={subtitle.label}
                         format={subtitle.format ?? 'vtt'}
-                        default={subtitleTrackIndex === index}
                     />
                 ))}
             </MoviPlayer>

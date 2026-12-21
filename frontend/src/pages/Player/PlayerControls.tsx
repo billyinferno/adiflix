@@ -46,7 +46,6 @@ import {
     getPrimaryImageUrl,
     // getTrickplayImageUrl,
 } from '@pelagica/core';
-import { useReportPlaybackProgress } from '@pelagica/core';
 import { getRuntimePlaybackStats, type RuntimePlaybackStats } from '@/utils/playbackStats';
 import { useSession } from '@pelagica/core';
 import {
@@ -58,6 +57,9 @@ import { useConfig } from '@pelagica/core';
 import { cn } from '../../lib/utils';
 import type { MoviElement } from 'movi-player/react';
 import { ProgressBar } from '@/components/ui/progress-bar';
+
+const SEEK_PENDING_FALLBACK_MS = 1500;
+const SEEK_SETTLED_TOLERANCE_SECONDS = 1;
 
 interface PlayerControlsProps {
     item: BaseItemDto;
@@ -74,6 +76,66 @@ interface PlayerControlsProps {
     srcUrl: string;
     containerRef: React.RefObject<HTMLDivElement | null>;
 }
+
+type WebkitDocument = Document & {
+    pictureInPictureElement?: Element | null;
+    exitPictureInPicture?: () => Promise<void>;
+};
+
+type PipVideoElement = HTMLVideoElement & {
+    requestPictureInPicture?: () => Promise<PictureInPictureWindow>;
+    webkitRequestFullscreen?: () => void | Promise<void>;
+};
+
+const resolveMediaElement = (player: unknown): PipVideoElement | null => {
+    if (player instanceof HTMLVideoElement) {
+        return player;
+    }
+
+    const collectVideos = (root: ParentNode | null, out: HTMLVideoElement[] = []): HTMLVideoElement[] => {
+        if (!root) return out;
+
+        for (const el of root.querySelectorAll('video')) {
+            if (el instanceof HTMLVideoElement) out.push(el);
+        }
+
+        for (const el of root.querySelectorAll('*')) {
+            const shadow = (el as Element & { shadowRoot?: ShadowRoot | null }).shadowRoot;
+            if (shadow) {
+                collectVideos(shadow, out);
+            }
+        }
+        return out;
+    };
+
+    const host =
+        (player as { shadowRoot?: ShadowRoot | null } | null)?.shadowRoot
+            ? (player as Element)
+            : document.querySelector('movi-player');
+
+    const candidates = [
+        ...collectVideos(host?.shadowRoot ?? null),
+        ...collectVideos(host ?? null),
+        ...collectVideos(document),
+    ];
+
+    const unique = Array.from(new Set(candidates));
+
+    return (
+        (unique.find((v) => v.readyState >= 1 && !v.disablePictureInPicture) as PipVideoElement | undefined) ??
+        (unique.find((v) => Boolean(v.currentSrc || v.src) && !v.disablePictureInPicture) as PipVideoElement | undefined) ??
+        null
+    );
+};
+
+const getReadyPipVideo = (player: unknown): PipVideoElement | null => {
+    const mediaEl = resolveMediaElement(player);
+    if (!mediaEl) return null;
+    if (mediaEl.disablePictureInPicture) return null;
+    if (mediaEl.readyState < 1) return null;
+    if (!mediaEl.currentSrc && !mediaEl.src) return null;
+    return mediaEl;
+};
 
 const PlayerControls = ({
     item,
@@ -93,7 +155,9 @@ const PlayerControls = ({
     const { t } = useTranslation('player');
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
-    const [duration, setDuration] = useState(0);
+    const [duration, setDuration] = useState(() =>
+        item.Type !== 'TvChannel' && item.RunTimeTicks ? ticksToSeconds(item.RunTimeTicks) : 0
+    );
     const [bufferedTime, setBufferedTime] = useState(0);
     const [volume, setVolume] = useState(() => {
         const saved = localStorage.getItem('playerVolume');
@@ -106,7 +170,6 @@ const PlayerControls = ({
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const backUrl = searchParams.get('backUrl');
-    const { reportProgress } = useReportPlaybackProgress();
     const [dismissedNextItemPrompt, setDismissedNextItemPrompt] = useState(false);
     const [stats, setStats] = useState<RuntimePlaybackStats | null>(null);
     const [showStats, setShowStats] = useState(false);
@@ -125,7 +188,19 @@ const PlayerControls = ({
         id: number;
         deltaSeconds: number;
     } | null>(null);
+    const [pendingSeekSeconds, setPendingSeekSeconds] = useState<number | null>(null);
     const stepIdRef = useRef(0);
+    const pendingSeekTargetRef = useRef<number | null>(null);
+    const seekResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    const clearPendingSeek = useCallback(() => {
+        pendingSeekTargetRef.current = null;
+        setPendingSeekSeconds(null);
+        if (seekResetTimerRef.current) {
+            clearTimeout(seekResetTimerRef.current);
+            seekResetTimerRef.current = null;
+        }
+    }, []);
 
     const handleBack = () => {
         if (backUrl) {
@@ -140,7 +215,18 @@ const PlayerControls = ({
     }, [containerRef]);
 
     useEffect(() => {
-        if (!player) return;
+        return () => {
+            if (hideTimeoutRef.current) {
+                clearTimeout(hideTimeoutRef.current);
+            }
+            if (seekResetTimerRef.current) {
+                clearTimeout(seekResetTimerRef.current);
+            }
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!player || !showStats) return;
         const update = () =>
             setStats(getRuntimePlaybackStats(player, item, session, audioTrackIndex, srcUrl));
         update();
@@ -148,72 +234,104 @@ const PlayerControls = ({
         return () => clearInterval(interval);
     }, [player, item, session, audioTrackIndex, srcUrl, showStats]);
 
-    const resetHideTimeout = () => {
-        setShowControls(true);
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const isHoveringControlsRef = useRef(false);
+
+    const clearHideTimeout = useCallback(() => {
         if (hideTimeoutRef.current) {
             clearTimeout(hideTimeoutRef.current);
+            hideTimeoutRef.current = null;
         }
-        hideTimeoutRef.current = setTimeout(() => {
-            setShowControls(false);
-        }, 3000);
-    };
+    }, []);
+
+    const scheduleHideTimeout = useCallback(
+        (menuOpen: boolean) => {
+            clearHideTimeout();
+            if (menuOpen || isHoveringControlsRef.current) {
+                return;
+            }
+            hideTimeoutRef.current = setTimeout(() => {
+                if (!isHoveringControlsRef.current) {
+                    setShowControls(false);
+                }
+            }, 3000);
+        },
+        [clearHideTimeout]
+    );
+
+    const resetHideTimeout = useCallback(() => {
+        setShowControls(true);
+        scheduleHideTimeout(isMenuOpen);
+    }, [isMenuOpen, scheduleHideTimeout]);
 
     const handleMouseMove = () => {
         resetHideTimeout();
     };
 
-    const handleMouseLeave = () => {
-        setShowControls(false);
-        if (hideTimeoutRef.current) {
-            clearTimeout(hideTimeoutRef.current);
-        }
-    };
+    const handleControlsMouseEnter = useCallback(() => {
+        isHoveringControlsRef.current = true;
+        clearHideTimeout();
+        setShowControls(true);
+    }, [clearHideTimeout]);
 
-    const markItemAsCompleted = useCallback(
-        (itemId: string | undefined) => {
-            if (!itemId) return;
-            reportProgress({
-                itemId,
-                positionTicks: item.RunTimeTicks || 0,
-                isPaused: true,
-            });
-        },
-        [item.RunTimeTicks, reportProgress]
-    );
-
-    useEffect(() => {
-        return () => {
-            if (hideTimeoutRef.current) {
-                clearTimeout(hideTimeoutRef.current);
-            }
-        };
-    }, []);
+    const handleControlsMouseLeave = useCallback(() => {
+        isHoveringControlsRef.current = false;
+        scheduleHideTimeout(isMenuOpen);
+    }, [isMenuOpen, scheduleHideTimeout]);
 
     useEffect(() => {
         localStorage.setItem('playerVolume', volume.toString());
+        if (playerRef.current) {
+            playerRef.current.volume = volume;
+        }
     }, [volume]);
 
     useEffect(() => {
         if (!player || !player.isConnected) return;
 
-        if (playerRef.current) {
-            playerRef.current.volume = volume;
-        }
-
         const updateDuration = () => {
-            const nextDuration = player.duration || 0;
-            if (nextDuration > 0) {
-                setDuration(nextDuration);
+            const metadataDuration = item.RunTimeTicks ? ticksToSeconds(item.RunTimeTicks) : 0;
+            const elDuration = player.duration;
+            const validElDuration =
+                typeof elDuration === 'number' && Number.isFinite(elDuration) && elDuration > 0
+                    ? elDuration
+                    : 0;
+            if (validElDuration > 0) {
+                setDuration(validElDuration);
+            } else if (metadataDuration > 0) {
+                setDuration(metadataDuration);
             }
         };
         const updateTime = (event?: Event) => {
+            const elTime = player.currentTime;
             const detailTime = (event as CustomEvent<number> | undefined)?.detail;
-            const nextTime =
-                typeof detailTime === 'number' && Number.isFinite(detailTime)
+            const rawTime =
+                typeof elTime === 'number' && Number.isFinite(elTime)
+                    ? elTime
+                    : typeof detailTime === 'number' && Number.isFinite(detailTime)
                     ? detailTime
-                    : player.currentTime || 0;
-            setCurrentTime(nextTime);
+                    : 0;
+
+            const pendingTarget = pendingSeekTargetRef.current;
+            if (pendingTarget !== null) {
+                if (Math.abs(rawTime - pendingTarget) < SEEK_SETTLED_TOLERANCE_SECONDS) {
+                    clearPendingSeek();
+                    setCurrentTime(rawTime);
+                } else {
+                    setCurrentTime(pendingTarget);
+                }
+            } else {
+                setCurrentTime(rawTime);
+            }
             updateDuration();
+        };
+        const handleSeeked = (event?: Event) => {
+            const target = pendingSeekTargetRef.current;
+            const current = player.currentTime || 0;
+            if (target === null || Math.abs(current - target) < SEEK_SETTLED_TOLERANCE_SECONDS) {
+                clearPendingSeek();
+            }
+            updateTime(event);
         };
         const updatePlayState = () => {
             setIsPlaying(!player.paused);
@@ -249,28 +367,17 @@ const PlayerControls = ({
         updateBuffered();
 
         const handleEnded = () => {
-            // mark item as complete regardless we have next episode or not?
-            markItemAsCompleted(item.Id);
+            clearPendingSeek();
 
             if (!nextItem) {
-                // check if this is TV shows or movie?
-                // for TV show we ill navigate to series page, for movie we will navigate to movie page
                 if (item.SeriesId && item.SeasonId && item.Type === 'Episode') {
-                    // Navigate to series page
                     navigate(`/item/${item.SeasonId}`);
-                }
-                else if (item.Type === 'Movie') {
-                    // navigate back to the item ID
+                } else if (item.Type === 'Movie') {
                     navigate(`/item/${item.Id}`);
                 }
                 return;
             }
             navigate(buildPlayerUrl(nextItem.Id!, backUrl ?? undefined));
-        };
-
-        const handlePipChange = (event: Event) => {
-            const pip = (event as CustomEvent<{ pip?: boolean }>).detail?.pip;
-            setIsPiP(Boolean(pip));
         };
 
         player.addEventListener('play', updatePlayState);
@@ -279,14 +386,13 @@ const PlayerControls = ({
         player.addEventListener('statechange', handleStateChange);
         player.addEventListener('timeupdate', updateTime);
         player.addEventListener('timeupdate', updateBuffered);
-        player.addEventListener('seeked', updateTime);
+        player.addEventListener('seeked', handleSeeked);
         player.addEventListener('canplay', updateTime);
         player.addEventListener('loadedmetadata', updateDuration);
         player.addEventListener('durationchange', updateDuration);
         player.addEventListener('progress', updateBuffered);
         player.addEventListener('volumechange', updateMuted);
         player.addEventListener('ended', handleEnded);
-        player.addEventListener('pipchange', handlePipChange);
 
         return () => {
             player.removeEventListener('play', updatePlayState);
@@ -295,27 +401,25 @@ const PlayerControls = ({
             player.removeEventListener('statechange', handleStateChange);
             player.removeEventListener('timeupdate', updateTime);
             player.removeEventListener('timeupdate', updateBuffered);
-            player.removeEventListener('seeked', updateTime);
+            player.removeEventListener('seeked', handleSeeked);
             player.removeEventListener('canplay', updateTime);
             player.removeEventListener('loadedmetadata', updateDuration);
             player.removeEventListener('durationchange', updateDuration);
             player.removeEventListener('progress', updateBuffered);
             player.removeEventListener('volumechange', updateMuted);
             player.removeEventListener('ended', handleEnded);
-            player.removeEventListener('pipchange', handlePipChange);
         };
     }, [
         player,
-        volume,
+        item.RunTimeTicks,
         nextItem,
-        dismissedNextItemPrompt,
         item.Id,
         item.SeriesId,
         item.SeasonId,
         item.Type,
         navigate,
-        markItemAsCompleted,
         backUrl,
+        clearPendingSeek,
     ]);
 
     const togglePlay = useCallback(() => {
@@ -327,17 +431,68 @@ const PlayerControls = ({
         }
     }, [player]);
 
+    useEffect(() => {
+        const doc = document as WebkitDocument;
+        const mediaEl = resolveMediaElement(player);
+
+        const syncPiP = () => {
+            const pipEl = doc.pictureInPictureElement ?? null;
+            setIsPiP(Boolean(pipEl && (!mediaEl || pipEl === mediaEl || pipEl.contains(mediaEl))));
+        };
+
+        const handleEnterPiP = (event: Event) => {
+            const target = event.target as EventTarget | null;
+            if (!mediaEl || !target || target === document || target === mediaEl) {
+                setIsPiP(true);
+            }
+        };
+
+        const handleLeavePiP = () => {
+            syncPiP();
+        };
+
+        syncPiP();
+        document.addEventListener('enterpictureinpicture', handleEnterPiP);
+        document.addEventListener('leavepictureinpicture', handleLeavePiP);
+        mediaEl?.addEventListener('enterpictureinpicture', handleEnterPiP);
+        mediaEl?.addEventListener('leavepictureinpicture', handleLeavePiP);
+
+        return () => {
+            document.removeEventListener('enterpictureinpicture', handleEnterPiP);
+            document.removeEventListener('leavepictureinpicture', handleLeavePiP);
+            mediaEl?.removeEventListener('enterpictureinpicture', handleEnterPiP);
+            mediaEl?.removeEventListener('leavepictureinpicture', handleLeavePiP);
+        };
+    }, [player, srcUrl]);
+
     const togglePiP = useCallback(async () => {
-        if (!player) return;
+        const doc = document as WebkitDocument;
+        const host = playerRef.current as
+            | (MoviElement & { togglePip?: () => Promise<unknown> | void })
+            | null;
 
         try {
-            if (document.pictureInPictureElement) {
-                await document.exitPictureInPicture();
-            } else if (document.pictureInPictureEnabled) {
-                await player.requestPictureInPicture();
+            if (doc.pictureInPictureElement) {
+                await doc.exitPictureInPicture?.();
+                return;
+            }
+
+            const mediaEl = getReadyPipVideo(host ?? player);
+            if (!doc.pictureInPictureEnabled || !mediaEl) {
+                return;
+            }
+
+            if (typeof host?.togglePip === 'function') {
+                await host.togglePip();
+            }
+
+            if (!doc.pictureInPictureElement && typeof mediaEl.requestPictureInPicture === 'function') {
+                await mediaEl.requestPictureInPicture();
             }
         } catch (error) {
             console.error('Error toggling PiP:', error);
+        } finally {
+            setIsPiP(Boolean(doc.pictureInPictureElement));
         }
     }, [player]);
 
@@ -389,27 +544,62 @@ const PlayerControls = ({
         const segment = getMediaSegment(type);
         if (segment?.EndTicks) {
             const endSeconds = ticksToSeconds(segment.EndTicks);
+            pendingSeekTargetRef.current = endSeconds;
+            setPendingSeekSeconds(endSeconds);
             el.currentTime = endSeconds;
         }
     };
 
+    const seekByDelta = useCallback(
+        (deltaSeconds: number) => {
+            const el = playerRef.current;
+            if (!el) return;
+
+            const maxDuration =
+                duration > 0
+                    ? duration
+                    : item.RunTimeTicks
+                    ? ticksToSeconds(item.RunTimeTicks)
+                    : el.duration || 0;
+
+            const baseTime =
+                pendingSeekTargetRef.current !== null
+                    ? pendingSeekTargetRef.current
+                    : el.currentTime || 0;
+
+            const rawTarget = baseTime + deltaSeconds;
+            const clampedTarget =
+                maxDuration > 0
+                    ? Math.min(Math.max(0, rawTarget), Math.max(0, maxDuration - 0.1))
+                    : Math.max(0, rawTarget);
+
+            pendingSeekTargetRef.current = clampedTarget;
+            setPendingSeekSeconds(clampedTarget);
+            el.currentTime = clampedTarget;
+
+            stepIdRef.current += 1;
+            setStepIndicator({ id: stepIdRef.current, deltaSeconds });
+            resetHideTimeout();
+
+            if (seekResetTimerRef.current) {
+                clearTimeout(seekResetTimerRef.current);
+            }
+            seekResetTimerRef.current = setTimeout(() => {
+                pendingSeekTargetRef.current = null;
+                setPendingSeekSeconds(null);
+                seekResetTimerRef.current = null;
+            }, SEEK_PENDING_FALLBACK_MS);
+        },
+        [duration, item.RunTimeTicks, resetHideTimeout]
+    );
+
     const handleSeekBackward = useCallback(() => {
-        if (!player) return;
-        const newTime = Math.max(0, (player.currentTime() || 0) - 10);
-        player.currentTime(newTime);
-        stepIdRef.current += 1;
-        setStepIndicator({ id: stepIdRef.current, deltaSeconds: -10 });
-        resetHideTimeout();
-    }, [player]);
+        seekByDelta(-10);
+    }, [seekByDelta]);
 
     const handleSeekForward = useCallback(() => {
-        if (!player) return;
-        const newTime = Math.min(duration, (player.currentTime() || 0) + 10);
-        player.currentTime(newTime);
-        stepIdRef.current += 1;
-        setStepIndicator({ id: stepIdRef.current, deltaSeconds: 10 });
-        resetHideTimeout();
-    }, [player, duration]);
+        seekByDelta(10);
+    }, [seekByDelta]);
 
     usePlayerKeyboardControls({
         togglePlay,
@@ -426,13 +616,14 @@ const PlayerControls = ({
         togglePlayPause: togglePlay,
         stop: handleBack,
         seek: (ticks) => {
-            if (playerRef.current) playerRef.current.currentTime = ticksToSeconds(ticks);
+            if (!playerRef.current) return;
+            const target = ticksToSeconds(ticks);
+            pendingSeekTargetRef.current = target;
+            setPendingSeekSeconds(target);
+            playerRef.current.currentTime = target;
         },
         seekBy: (seconds) => {
-            const el = playerRef.current;
-            if (!el) return;
-            const target = (el.currentTime || 0) + seconds;
-            el.currentTime = Math.min(Math.max(0, target), duration || target);
+            seekByDelta(seconds);
         },
         next: () => {
             if (nextItem?.Id) navigate(buildPlayerUrl(nextItem.Id, backUrl ?? undefined));
@@ -482,6 +673,10 @@ const PlayerControls = ({
         100,
         effectiveDuration > 0 ? (clampedCurrentTime / effectiveDuration) * 100 : 0
     );
+    const pendingSeekPercentage =
+        pendingSeekSeconds !== null && effectiveDuration > 0
+            ? Math.min(100, Math.max(0, (pendingSeekSeconds / effectiveDuration) * 100))
+            : null;
     const bufferedPercentage = Math.min(
         100,
         effectiveDuration > 0 ? (bufferedTime / effectiveDuration) * 100 : 0
@@ -489,7 +684,7 @@ const PlayerControls = ({
 
     const title =
         item.Type === 'Episode'
-            ? `${item.SeriesName} - S${String(item.ParentIndexNumber).padStart(2, '0')}E${String(item.IndexNumber).padStart(2, '0')} - ${item.Name}`
+            ? `${item.SeriesName}`
             : item.Name;
 
     const backButtonImageId = item.Type === 'Episode' ? item.SeriesId : item.Id;
@@ -500,13 +695,33 @@ const PlayerControls = ({
     const audioStreams = item.MediaStreams?.filter((s) => s.Type === 'Audio') || [];
     const subtitleStreams = item.MediaStreams?.filter((s) => s.Type === 'Subtitle') || [];
 
-    const timeRemaining = Math.max(0, effectiveDuration - currentTime);
+    const activeDisplayTime = pendingSeekSeconds ?? clampedCurrentTime;
+    const timeRemaining = Math.max(0, effectiveDuration - activeDisplayTime);
     const showNextItemPrompt =
         nextItem &&
         duration > 0 &&
         !dismissedNextItemPrompt &&
-        (timeRemaining <= 30 || // 30 sec remaining
-            (duration > 0 && currentTime / duration >= 0.95)); // or 95% complete
+        (timeRemaining <= 30 || (duration > 0 && activeDisplayTime / duration >= 0.95));
+    
+    const validSubtitleValue =
+        subtitleTrackIndex !== null &&
+        subtitleTrackIndex >= 0 &&
+        subtitleTrackIndex < subtitleStreams.length
+            ? subtitleTrackIndex.toString()
+            : 'off';
+
+    const handleMenuOpenChange = useCallback(
+        (open: boolean) => {
+            setIsMenuOpen(open);
+            if (open) {
+                setShowControls(true);
+                clearHideTimeout();
+            } else {
+                scheduleHideTimeout(false);
+            }
+        },
+        [clearHideTimeout, scheduleHideTimeout]
+    );
 
     return (
         <>
@@ -517,13 +732,15 @@ const PlayerControls = ({
                     pointerEvents: showControls ? 'auto' : 'none',
                 }}
                 onMouseMove={handleMouseMove}
+                onMouseEnter={handleControlsMouseEnter}
+                onMouseLeave={handleControlsMouseLeave}
             >
                 <div className="flex items-center gap-3">
                     <Button variant="adiflixGhost" onClick={handleBack}>
                         <ArrowLeft />
                     </Button>
                     {!gotLogo || backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
-                        <h1>{title}</h1>
+                        <h1 className="truncate w-full text-right font-semibold text-2xl">{title}</h1>
                     ) : (
                         <img
                             className={cn('object-contain', {
@@ -550,28 +767,28 @@ const PlayerControls = ({
                     )}
                 </div>
                 <div className="text-right truncate max-w-[50%] text-sm sm:text-base md:text-lg lg:text-xl">
-                {backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
-                    <h1></h1>
-                ) : (
-                    <div className="flex flex-col items-end leading-tight">
-                    <span className="text-xs sm:text-sm text-gray-400 font-medium">
-                        {t('seasonEpisode', {
-                        season: String(item.ParentIndexNumber).padStart(2, '0'),
-                        episode: String(item.IndexNumber).padStart(2, '0'),
-                        })}
-                    </span>
-                    <h1 className="truncate w-full text-right font-semibold">
-                        {item.Name}
-                    </h1>
-                    </div>
-                )}
+                    {backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
+                        <h1></h1>
+                    ) : (
+                        <div className="flex flex-col items-end leading-tight">
+                            <span className="text-xs sm:text-sm text-gray-400 font-medium">
+                                {t('seasonEpisode', {
+                                    season: String(item.ParentIndexNumber).padStart(2, '0'),
+                                    episode: String(item.IndexNumber).padStart(2, '0'),
+                                })}
+                            </span>
+                            <h1 className="truncate w-full text-right font-semibold">
+                                {item.Name}
+                            </h1>
+                        </div>
+                    )}
                 </div>
             </div>
             <div
                 className={`absolute inset-0 z-10 p-4 ${showControls ? '' : 'cursor-none'}`}
                 onClick={togglePlay}
                 onMouseMove={handleMouseMove}
-                onMouseLeave={handleMouseLeave}
+                onMouseLeave={() => scheduleHideTimeout(isMenuOpen)}
             />
             <div className="absolute bottom-28 right-8 z-30 flex gap-2">
                 {showSkipIntroButton && !showNextItemPrompt && (
@@ -635,10 +852,7 @@ const PlayerControls = ({
                                     onClick={() => {
                                         if (!player || !nextItem) return;
                                         player.pause();
-                                        markItemAsCompleted(item.Id);
-                                        navigate(
-                                            buildPlayerUrl(nextItem.Id!, backUrl ?? undefined)
-                                        );
+                                        navigate(buildPlayerUrl(nextItem.Id!, backUrl ?? undefined));
                                     }}
                                 >
                                     <SkipForward />
@@ -663,8 +877,9 @@ const PlayerControls = ({
                 style={{
                     pointerEvents: showStats && stats ? 'auto' : 'none',
                 }}
-                onMouseEnter={handleMouseMove}
+                onMouseEnter={handleControlsMouseEnter}
                 onMouseMove={handleMouseMove}
+                onMouseLeave={handleControlsMouseLeave}
             >
                 {stats && (
                     <div>
@@ -784,26 +999,33 @@ const PlayerControls = ({
                     opacity: showControls ? 1 : 0,
                     pointerEvents: showControls ? 'auto' : 'none',
                 }}
+                onMouseEnter={handleControlsMouseEnter}
                 onMouseMove={handleMouseMove}
-                onMouseLeave={handleMouseLeave}
+                onMouseLeave={handleControlsMouseLeave}
             >
                 {/* Progress bar */}
                 {!isLive && (
                     <ProgressBar
                         item={item}
                         progressPercentage={progressPercentage}
+                        pendingSeekPercentage={pendingSeekPercentage}
                         bufferedPercentage={bufferedPercentage}
                         duration={duration}
-                        stepSeconds={10}
                         stepIndicator={stepIndicator}
-                        onClick={(percentage) => {
-                            if (!playerRef.current) return;
-                            playerRef.current.currentTime = percentage;
+                        onClick={(seconds) => {
+                            if (!playerRef.current || effectiveDuration <= 0) return;
+                            const clamped = Math.min(effectiveDuration, Math.max(0, seconds));
+                            pendingSeekTargetRef.current = clamped;
+                            setPendingSeekSeconds(clamped);
+                            playerRef.current.currentTime = clamped;
                         }}
                         onSeek={(percentage) => {
-                            if (!playerRef.current) return;
-                            const targetTime = (percentage / 100) * effectiveDuration;
-                            playerRef.current.currentTime = targetTime;
+                            if (!playerRef.current || effectiveDuration <= 0) return;
+                            const clampedPercent = Math.min(100, Math.max(0, percentage));
+                            const targetSeconds = (clampedPercent / 100) * effectiveDuration;
+                            pendingSeekTargetRef.current = targetSeconds;
+                            setPendingSeekSeconds(targetSeconds);
+                            playerRef.current.currentTime = targetSeconds;
                         }}
                     />
                 )}
@@ -852,7 +1074,7 @@ const PlayerControls = ({
                             </div>
                         ) : (
                             <div className="text-sm ml-2">
-                                {formatPlayTime(clampedCurrentTime)} / {formatPlayTime(effectiveDuration)}
+                                {formatPlayTime(activeDisplayTime)} / {formatPlayTime(effectiveDuration)}
                             </div>
                         )}
                         <div className="text-sm ml-2">
@@ -877,7 +1099,7 @@ const PlayerControls = ({
                             <Info />
                         </Button>
                         {subtitleStreams.length > 0 && (
-                            <DropdownMenu>
+                            <DropdownMenu onOpenChange={handleMenuOpenChange}>
                                 <DropdownMenuTrigger asChild>
                                     <Button
                                         variant={'adiflixGhost'}
@@ -891,7 +1113,7 @@ const PlayerControls = ({
                                     <DropdownMenuLabel>{t('subtitles')}</DropdownMenuLabel>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuRadioGroup
-                                        value={subtitleTrackIndex?.toString() || 'off'}
+                                        value={validSubtitleValue}
                                         onValueChange={handleSubtitleTrackChange}
                                     >
                                         <DropdownMenuRadioItem value="off">
@@ -899,12 +1121,10 @@ const PlayerControls = ({
                                         </DropdownMenuRadioItem>
                                         {subtitleStreams.map((stream, index) => (
                                             <DropdownMenuRadioItem
-                                                key={index}
+                                                key={stream.Index ?? index}
                                                 value={index.toString()}
                                             >
-                                                {stream.DisplayTitle ||
-                                                    stream.Language ||
-                                                    'Unknown'}
+                                                {stream.DisplayTitle || stream.Language || 'Unknown'}
                                             </DropdownMenuRadioItem>
                                         ))}
                                     </DropdownMenuRadioGroup>
@@ -912,7 +1132,7 @@ const PlayerControls = ({
                             </DropdownMenu>
                         )}
                         {audioStreams.length > 1 && (
-                            <DropdownMenu>
+                            <DropdownMenu onOpenChange={handleMenuOpenChange}>
                                 <DropdownMenuTrigger asChild>
                                     <Button
                                         variant={'adiflixGhost'}
@@ -929,9 +1149,9 @@ const PlayerControls = ({
                                         value={audioTrackIndex?.toString() || ''}
                                         onValueChange={handleAudioTrackChange}
                                     >
-                                        {audioStreams.map((stream, index) => (
+                                        {audioStreams.filter((stream) => stream.Index != null).map((stream) => (
                                             <DropdownMenuRadioItem
-                                                key={index}
+                                                key={stream.Index}
                                                 value={stream.Index!.toString()}
                                             >
                                                 {stream.Language || 'Unknown Language'} -{' '}

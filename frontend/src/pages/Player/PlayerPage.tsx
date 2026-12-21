@@ -3,7 +3,7 @@ import { usePlaybackStart } from '@pelagica/core';
 import { usePlaybackStop } from '@pelagica/core';
 import { useCloseLiveStream } from '@pelagica/core';
 import { useParams, useSearchParams } from 'react-router';
-import VideoPlayer, { type SubtitleTrack } from '@/pages/Player/VideoPlayer';
+import VideoPlayer from '@/pages/Player/VideoPlayer';
 import PlayerControls from '@/pages/Player/PlayerControls';
 import PlayerLoading from '@/pages/Player/PlayerLoading';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -31,6 +31,7 @@ import {
     toggleNativeFullscreen,
     onNativeFullscreenChange,
 } from '@/utils/desktopApp';
+import type { SubtitleTrack } from '@/utils/moviSubtitleBridge';
 
 const PLAYBACK_PROGRESS_REPORT_MIN_PLAYTIME_SECONDS = 5;
 const PLAYBACK_PROGRESS_REPORT_INTERVAL_MS = 5000;
@@ -44,6 +45,7 @@ const PlayerPage = () => {
     const hasUserSelectedSubtitleRef = useRef(false);
     const hasUserSelectedAudioRef = useRef(false);
     const hasAttemptedTranscodeFallbackRef = useRef(false);
+    const completedRef = useRef(false);
     const [playerState, setPlayerState] = useState<{
         itemId: string | undefined;
         player: MoviElement;
@@ -61,50 +63,64 @@ const PlayerPage = () => {
     } = useUserConfiguration(getUserId());
     const { data: item, isLoading, error } = usePlayerItem(itemId, true);
 
+    const mediaStreams = item?.MediaStreams;
+
+    const audioStreams = useMemo(
+        () => mediaStreams?.filter((s) => s.Type === 'Audio') ?? [],
+        [mediaStreams]
+    );
+
+    const subtitleStreams = useMemo(
+        () => mediaStreams?.filter((s) => s.Type === 'Subtitle') ?? [],
+        [mediaStreams]
+    );
+
     const resolvedAudio = useMemo(() => {
-        if (!item || !userConfiguration) {
-            return { index: 1, matchedPreferred: false };
+        const indexedAudioStreams = audioStreams.filter((s) => s.Index != null);
+        const fallbackIndex = indexedAudioStreams[0]?.Index ?? null;
+
+        if (!item || indexedAudioStreams.length === 0) {
+            return { index: fallbackIndex, matchedPreferred: false };
         }
 
         const lastAudio = getLastAudioLanguage(item.Id!);
-        if (lastAudio !== null) {
+        if (lastAudio !== null && indexedAudioStreams.some((s) => s.Index === lastAudio)) {
             return { index: lastAudio, matchedPreferred: false };
         }
 
-        const preferred = userConfiguration.AudioLanguagePreference;
+        const preferred = userConfiguration?.AudioLanguagePreference;
         if (!preferred) {
-            return { index: 1, matchedPreferred: false };
+            return { index: fallbackIndex, matchedPreferred: false };
         }
 
-        const audioStreams = item.MediaStreams?.filter((s) => s.Type === 'Audio');
-
-        const match = audioStreams?.find((s) => s.Language === preferred);
-
+        const match = indexedAudioStreams.find((s) => s.Language === preferred);
         if (match?.Index != null) {
             return { index: match.Index, matchedPreferred: true };
         }
 
-        return { index: 1, matchedPreferred: false };
-    }, [item, userConfiguration]);
+        return { index: fallbackIndex, matchedPreferred: false };
+    }, [item, audioStreams, userConfiguration?.AudioLanguagePreference]);
 
     const resolvedSubtitleTrackIndex = useMemo(() => {
-        if (!item || !userConfiguration) return null;
+        if (!item || subtitleStreams.length === 0) return null;
 
         const lastSubtitle = getLastSubtitleLanguage(item.Id!);
-        if (lastSubtitle !== null) return lastSubtitle;
+        if (lastSubtitle !== null) {
+            if (lastSubtitle >= 0 && lastSubtitle < subtitleStreams.length) {
+                return lastSubtitle;
+            }
+            const byStreamIndex = subtitleStreams.findIndex((s) => s.Index === lastSubtitle);
+            if (byStreamIndex >= 0) return byStreamIndex;
+        }
 
-        const preferred = userConfiguration.SubtitleLanguagePreference;
+        const preferred = userConfiguration?.SubtitleLanguagePreference;
         if (!preferred) return null;
 
-        const subtitleStreams = item.MediaStreams?.filter((s) => s.Type === 'Subtitle');
+        const match = subtitleStreams.findIndex((s) => s.Language === preferred);
+        return match >= 0 ? match : null;
+    }, [item, subtitleStreams, userConfiguration?.SubtitleLanguagePreference]);
 
-        const match = subtitleStreams?.findIndex((s) => s.Language === preferred);
-
-        if (match !== undefined && match >= 0) return match;
-        return null;
-    }, [item, userConfiguration]);
-
-    const [audioTrackIndex, setAudioTrackIndex] = useState<number>(resolvedAudio.index);
+    const [audioTrackIndex, setAudioTrackIndex] = useState<number | null>(resolvedAudio.index);
     const [subtitleTrackIndex, setSubtitleTrackIndex] = useState<number | null>(
         resolvedSubtitleTrackIndex
     );
@@ -128,16 +144,28 @@ const PlayerPage = () => {
         data: playbackInfo,
         isLoading: isLoadingPlaybackInfo,
         error: playbackInfoError,
-    } = usePlaybackInfo(itemId, getUserId() || undefined, audioTrackIndex, forceTranscode);
+    } = usePlaybackInfo(itemId, getUserId() || undefined, audioTrackIndex ?? undefined, forceTranscode);
 
     const playSessionId = playbackInfo?.playSessionId || '';
+    const playSessionIdRef = useRef(playSessionId);
+    useEffect(() => {
+        playSessionIdRef.current = playSessionId;
+    }, [playSessionId]);
+
+    const flushPlaybackPosition = useCallback(() => {
+        if (!player || !player.isConnected) return;
+        const currentTime = player.currentTime;
+        if (typeof currentTime === 'number' && Number.isFinite(currentTime) && currentTime > 0) {
+            lastPositionRef.current = Math.floor(currentTime * 10_000_000);
+        }
+    }, [player]);
 
     const streamResult = useMemo(() => {
         if (!itemId || !playbackInfo) return null;
 
         return getPlaybackStreamUrl(itemId, playbackInfo.playMethod, {
             playSessionId: playbackInfo.playSessionId,
-            audioStreamIndex: audioTrackIndex,
+            audioStreamIndex: audioTrackIndex ?? undefined,
             mediaSourceId: playbackInfo.mediaSource.Id || undefined,
             container: playbackInfo.mediaSource.Container?.split(',')[0] || undefined,
             transcodingUrl: playbackInfo.mediaSource.TranscodingUrl,
@@ -155,13 +183,16 @@ const PlayerPage = () => {
     }, [playbackInfo?.liveStreamId]);
 
     useEffect(() => {
+        const doc = document as Document & { webkitFullscreenElement?: Element | null };
         const handleFullscreenChange = () => {
-            setIsFullscreen(!!document.fullscreenElement);
+            setIsFullscreen(Boolean(doc.fullscreenElement ?? doc.webkitFullscreenElement));
         };
 
         document.addEventListener('fullscreenchange', handleFullscreenChange);
+        document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
         return () => {
             document.removeEventListener('fullscreenchange', handleFullscreenChange);
+            document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
         };
     }, []);
 
@@ -185,6 +216,7 @@ const PlayerPage = () => {
             hasUserSelectedSubtitleRef.current = false;
             pendingAudioSwitchSeekRef.current = null;
             hasAttemptedTranscodeFallbackRef.current = false;
+            completedRef.current = false;
 
             setPlayerState((prev) => (prev && prev.itemId === itemId ? prev : null));
             setForceTranscode(false);
@@ -302,8 +334,11 @@ const PlayerPage = () => {
         // The position must always belong to the current item, never to the previous one
         lastPositionRef.current = startTicks;
 
+        // get the current session id
+        const sessionId = playSessionIdRef.current;
+
         // Report playback start
-        startPlayback({ itemId, positionTicks: startTicks, playSessionId });
+        startPlayback({ itemId, positionTicks: startTicks, playSessionId: sessionId });
 
         const reportPlayerProgress = () => {
             if (!player || !player.isConnected) return;
@@ -322,7 +357,7 @@ const PlayerPage = () => {
                     itemId,
                     positionTicks,
                     isPaused,
-                    playSessionId,
+                    playSessionId: sessionId,
                     volumeLevel,
                     isMuted,
                 });
@@ -330,6 +365,19 @@ const PlayerPage = () => {
                 console.error('Error reporting progress:', error);
             }
         };
+
+        const userId = getUserId() || undefined;
+
+        const handleEnded = () => {
+            completedRef.current = true;
+            if (item?.RunTimeTicks) {
+                lastPositionRef.current = item.RunTimeTicks;
+            }
+        };
+
+        // flush playback position if user seek
+        player.addEventListener('seeked', flushPlaybackPosition);
+        player.addEventListener('ended', handleEnded);
 
         // Report playback progress every X seconds
         reportPlayerProgress();
@@ -339,20 +387,31 @@ const PlayerPage = () => {
         );
 
         return () => {
-            // Clear interval first
+            // Clear event listener to flush the playback position
+            player.removeEventListener('seeked', flushPlaybackPosition);
+            player.removeEventListener('ended', handleEnded);
+            
+            // Then clear the interval
             if (progressReportingIntervalRef.current) {
                 clearInterval(progressReportingIntervalRef.current);
             }
 
+            // Call the actual playback position
+            flushPlaybackPosition();
+
             // Here we need the last know position since the player might be already in the shadow realm
-            stopPlayback({ itemId, positionTicks: lastPositionRef.current });
+            stopPlayback({
+                itemId,
+                positionTicks: lastPositionRef.current,
+                markCompleted: completedRef.current,
+                userId,
+            });
 
             if (liveStreamIdRef.current) {
                 closeLiveStream(liveStreamIdRef.current);
                 liveStreamIdRef.current = undefined;
             }
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [
         itemId,
         player,
@@ -362,6 +421,9 @@ const PlayerPage = () => {
         stopPlayback,
         closeLiveStream,
         clearPlayback,
+        playSessionId,
+        flushPlaybackPosition,
+        item?.RunTimeTicks,
     ]);
 
     const handlePlaybackError = useCallback(
@@ -395,16 +457,20 @@ const PlayerPage = () => {
     const subtitleTracks = useMemo(() => {
         if (!item?.Id || !item?.MediaStreams) return [];
 
+        const mediaSourceId = playbackInfo?.mediaSource.Id || item.Id;
         const subtitles = item.MediaStreams.filter((s) => s.Type === 'Subtitle');
 
-        return subtitles.map((subtitle): SubtitleTrack => ({
-            src: getSubtitleUrl(item.Id!, item.Id!, subtitle.Index || 0, 'vtt'),
-            srclang: subtitle.Language || 'unknown',
-            label: subtitle.DisplayTitle || subtitle.Language || `Subtitle ${subtitle.Index}`,
-            default: subtitle.IsDefault || false,
-            format: 'vtt',
-        }));
-    }, [item]);
+        return subtitles.map((subtitle, index): SubtitleTrack => {
+            const streamIndex = subtitle.Index ?? index;
+            return {
+                src: getSubtitleUrl(item.Id!, mediaSourceId, streamIndex, 'vtt'),
+                srclang: subtitle.Language || 'und',
+                label: subtitle.DisplayTitle || subtitle.Language || `Subtitle ${streamIndex}`,
+                default: subtitle.IsDefault || false,
+                format: 'vtt',
+            };
+        });
+    }, [item, playbackInfo?.mediaSource.Id]);
 
     if (
         isLoading ||
