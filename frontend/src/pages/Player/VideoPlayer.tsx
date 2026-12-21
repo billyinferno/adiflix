@@ -22,6 +22,7 @@ const END_OF_STREAM_MARGIN_SECONDS = 0.1;
 const SEEK_TOLERANCE_SECONDS = 0.25;
 
 export interface SubtitleTrack {
+    index?: number;
     src: string;
     srclang: string;
     label: string;
@@ -248,6 +249,9 @@ const VideoPlayer = ({
 
         player.pause();
         player.src(srcType ? { src, type: srcType } : src);
+        const techName = player.tech({ IWillNotUseThisInPlugins: true })?.name_;
+        const currentSrc = player.currentSource();
+        console.log({ techName, currentSrc });
 
         if (seekTo !== null) {
             const target = seekTo;
@@ -318,6 +322,7 @@ const VideoPlayer = ({
         subtitles.forEach((subtitle, index) => {
             if (subtitle.format === 'ass') return;
 
+            const trackKey = subtitle.index ?? index;
             const handle = player.addRemoteTextTrack(
                 {
                     kind: 'subtitles',
@@ -336,7 +341,7 @@ const VideoPlayer = ({
 
             if (handle && textTrack) {
                 textTrack.mode = 'disabled';
-                managedVttTracksRef.current[index] = { handle, textTrack };
+                managedVttTracksRef.current[trackKey] = { handle, textTrack };
             }
         });
 
@@ -349,6 +354,11 @@ const VideoPlayer = ({
         };
     }, [subtitles, src]);
 
+    const subtitleTrackIndexRef = useRef<number | null>(subtitleTrackIndex);
+    useEffect(() => {
+        subtitleTrackIndexRef.current = subtitleTrackIndex;
+    }, [subtitleTrackIndex]);
+
     // 3B. Update active VTT track mode without re-fetching subtitle files
     useEffect(() => {
         if (!playerRef.current || playerRef.current.isDisposed()) return;
@@ -356,8 +366,9 @@ const VideoPlayer = ({
         const player = playerRef.current;
 
         const syncActiveTrackMode = () => {
-            Object.entries(managedVttTracksRef.current).forEach(([indexStr, { textTrack }]) => {
-                textTrack.mode = Number(indexStr) === subtitleTrackIndex ? 'showing' : 'disabled';
+            const activeIndex = subtitleTrackIndexRef.current;
+            Object.entries(managedVttTracksRef.current).forEach(([keyStr, { textTrack }]) => {
+                textTrack.mode = Number(keyStr) === activeIndex ? 'showing' : 'disabled';
             });
         };
 
@@ -376,7 +387,15 @@ const VideoPlayer = ({
             player.off('loadedmetadata', syncActiveTrackMode);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
         };
-    }, [subtitleTrackIndex, subtitles, src]);
+    }, [subtitles, src]);
+
+    useEffect(() => {
+        if (!playerRef.current || playerRef.current.isDisposed()) return;
+
+        Object.entries(managedVttTracksRef.current).forEach(([keyStr, { textTrack }]) => {
+            textTrack.mode = Number(keyStr) === subtitleTrackIndex ? 'showing' : 'disabled';
+        });
+    }, [subtitleTrackIndex]);
 
     // 4. Manage JASSUB lifecycle, underlying <video> element binding, and async race protection
     useEffect(() => {
@@ -394,23 +413,35 @@ const VideoPlayer = ({
             assFontsKeyRef.current = '';
         };
 
+        let isCancelled = false;
+
         const activeTrack =
-            subtitleTrackIndex !== null ? (subtitles?.[subtitleTrackIndex] ?? null) : null;
+            subtitleTrackIndex !== null
+                ? (subtitles?.find((track, idx) => (track.index ?? idx) === subtitleTrackIndex) ??
+                  null)
+                : null;
         const needsAss = Boolean(src && activeTrack && activeTrack.format === 'ass');
 
         if (!src || !needsAss) {
             destroyAssRenderer();
-            return;
+            return () => {
+                isCancelled = true;
+            };
         }
 
         const videoEl = player.el()?.querySelector('video') as HTMLVideoElement | null;
-        if (!videoEl || !activeTrack) return;
+        if (!videoEl || !activeTrack) {
+            return () => {
+                isCancelled = true;
+            };
+        }
 
         if (assRendererRef.current && assVideoElRef.current !== videoEl) {
             destroyAssRenderer();
         }
 
-        const fontsKey = (subtitleFonts ?? []).join('|');
+        const normalizedFonts = Array.from(new Set(subtitleFonts ?? []));
+        const fontsKey = normalizedFonts.join('|');
 
         if (!assRendererRef.current) {
             const renderer = new JASSUB({
@@ -436,6 +467,7 @@ const VideoPlayer = ({
         renderer.ready
             .then(async () => {
                 if (
+                    isCancelled ||
                     assRendererRef.current !== renderer ||
                     assSelectionGenRef.current !== generation
                 ) {
@@ -454,6 +486,7 @@ const VideoPlayer = ({
                 }
 
                 if (
+                    isCancelled ||
                     assRendererRef.current !== renderer ||
                     assSelectionGenRef.current !== generation
                 ) {
@@ -466,6 +499,10 @@ const VideoPlayer = ({
                 }
             })
             .catch((error) => console.error('Error updating ASS subtitles:', error));
+        
+        return () => {
+            isCancelled = true;
+        };
     }, [src, subtitleTrackIndex, subtitles, subtitleFonts]);
 
     return (

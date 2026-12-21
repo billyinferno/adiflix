@@ -6,13 +6,14 @@ import { useCurrentSessionId } from './useCurrentSessionId';
 interface StopPlayback {
     itemId: string;
     positionTicks: number;
+    playSessionId?: string;
 }
 
 export function usePlaybackStop() {
     const { data: sessionId } = useCurrentSessionId();
 
     const { mutate: stopPlayback, isPending } = useMutation({
-        mutationFn: async ({ itemId, positionTicks }: StopPlayback) => {
+        mutationFn: async ({ itemId, playSessionId, positionTicks }: StopPlayback) => {
             if (!itemId) throw new Error('Item ID is required');
             if (!sessionId) return;
 
@@ -23,6 +24,7 @@ export function usePlaybackStop() {
                 playbackStopInfo: {
                     ItemId: itemId,
                     SessionId: sessionId,
+                    PlaySessionId: playSessionId,
                     PositionTicks: positionTicks,
                 },
             });

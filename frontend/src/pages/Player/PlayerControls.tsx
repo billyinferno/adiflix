@@ -46,7 +46,6 @@ import {
     getPrimaryImageUrl,
     // getTrickplayImageUrl,
 } from '@pelagica/core';
-import { useReportPlaybackProgress } from '@pelagica/core';
 import { getRuntimePlaybackStats, type RuntimePlaybackStats } from '@/utils/playbackStats';
 import { useSession } from '@pelagica/core';
 import {
@@ -72,6 +71,7 @@ interface PlayerControlsProps {
     nextItem?: BaseItemDto | null;
     srcUrl: string;
     containerRef: React.RefObject<HTMLDivElement | null>;
+    onMarkCompleted: (itemId: string | undefined) => void;
 }
 
 const PlayerControls = ({
@@ -88,6 +88,7 @@ const PlayerControls = ({
     nextItem,
     srcUrl,
     containerRef,
+    onMarkCompleted,
 }: PlayerControlsProps) => {
     const { t } = useTranslation('player');
     const [isPlaying, setIsPlaying] = useState(false);
@@ -105,14 +106,16 @@ const PlayerControls = ({
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const backUrl = searchParams.get('backUrl');
-    const { reportProgress } = useReportPlaybackProgress();
     const [dismissedNextItemPrompt, setDismissedNextItemPrompt] = useState(false);
     const [stats, setStats] = useState<RuntimePlaybackStats | null>(null);
     const [showStats, setShowStats] = useState(false);
     const [container, setContainer] = useState<HTMLElement | null>(null);
     const { data: session } = useSession(item.Id, showStats);
     const [backButtonLogoFailed, setBackButtonLogoFailed] = useState(false);
-    const gotLogo = item.ParentLogoImageTag !== undefined ? true : false;
+    const gotLogo = (item.Type === 'Movie' ?
+        (item.ImageTags!['Logo']! !== undefined ? true : false) :
+        (item.ParentLogoImageTag !== undefined ? true : false)
+    );
     const { config } = useConfig();
 
     const [stepIndicator, setStepIndicator] = useState<{
@@ -134,7 +137,7 @@ const PlayerControls = ({
     }, [containerRef]);
 
     useEffect(() => {
-        if (!player) return;
+        if (!player || !showStats) return;
         const update = () =>
             setStats(getRuntimePlaybackStats(player, item, session, audioTrackIndex, srcUrl));
         update();
@@ -163,18 +166,6 @@ const PlayerControls = ({
         }
     };
 
-    const markItemAsCompleted = useCallback(
-        (itemId: string | undefined) => {
-            if (!itemId) return;
-            reportProgress({
-                itemId,
-                positionTicks: item.RunTimeTicks || 0,
-                isPaused: true,
-            });
-        },
-        [item.RunTimeTicks, reportProgress]
-    );
-
     useEffect(() => {
         return () => {
             if (hideTimeoutRef.current) {
@@ -187,10 +178,14 @@ const PlayerControls = ({
         localStorage.setItem('playerVolume', volume.toString());
     }, [volume]);
 
+    // Sync persisted/state volume to Video.js without rebinding playback listeners
     useEffect(() => {
         if (!player || player.isDisposed?.()) return;
-
         player.volume(volume);
+    }, [player, volume]);
+
+    useEffect(() => {
+        if (!player || player.isDisposed?.()) return;
 
         const updatePlayState = () => setIsPlaying(!player.paused());
         const updateTime = () => setCurrentTime(player.currentTime() || 0);
@@ -205,7 +200,7 @@ const PlayerControls = ({
 
         const handleEnded = () => {
             // mark item as complete regardless we have next episode or not?
-            markItemAsCompleted(item.Id);
+            onMarkCompleted(item.Id);
 
             if (!nextItem) {
                 // check if this is TV shows or movie?
@@ -258,16 +253,14 @@ const PlayerControls = ({
         };
     }, [
         player,
-        volume,
         nextItem,
-        dismissedNextItemPrompt,
         item.Id,
         item.SeriesId,
         item.SeasonId,
         item.Type,
         navigate,
-        markItemAsCompleted,
         backUrl,
+        onMarkCompleted,
     ]);
 
     const togglePlay = useCallback(() => {
@@ -449,19 +442,19 @@ const PlayerControls = ({
     return (
         <>
             <div
-                className="absolute top-0 left-0 w-full p-4 bg-linear-to-b from-black/80 to-transparent z-50 text-gray-200 text-lg flex items-center justify-between transition-opacity duration-300"
+                className="absolute top-0 left-0 w-full p-4 bg-linear-to-b from-black/80 to-transparent z-50 text-gray-200 text-lg flex items-center justify-between gap-4 transition-opacity duration-300"
                 style={{
                     opacity: showControls ? 1 : 0,
                     pointerEvents: showControls ? 'auto' : 'none',
                 }}
                 onMouseMove={handleMouseMove}
             >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 shrink-0">
                     <Button variant="adiflixGhost" onClick={handleBack}>
                         <ArrowLeft />
                     </Button>
                     {!gotLogo || backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
-                        <h1>{title}</h1>
+                        <h1 className="truncate max-w-[35vw]">{title}</h1>
                     ) : (
                         <img
                             className={cn('object-contain', {
@@ -487,23 +480,21 @@ const PlayerControls = ({
                         />
                     )}
                 </div>
-                <div className="text-right truncate max-w-[50%] text-sm sm:text-base md:text-lg lg:text-xl">
-                {backButtonLogoFailed || (config && !config.showLogoInPlayerControls) ? (
-                    <h1></h1>
-                ) : (
-                    <div className="flex flex-col items-end leading-tight">
-                    <span className="text-xs sm:text-sm text-gray-400 font-medium">
-                        {t('seasonEpisode', {
-                        season: String(item.ParentIndexNumber).padStart(2, '0'),
-                        episode: String(item.IndexNumber).padStart(2, '0'),
-                        })}
-                    </span>
-                    <h1 className="truncate w-full text-right font-semibold">
-                        {item.Name}
-                    </h1>
+                {!(backButtonLogoFailed || (config && !config.showLogoInPlayerControls)) && item.Type !== 'Movie' && (
+                    <div className="min-w-0 flex-1 text-right text-sm sm:text-base md:text-lg lg:text-xl">
+                        <div className="flex flex-col items-end leading-tight">
+                            <span className="text-xs sm:text-sm text-gray-400 font-medium">
+                                {t('seasonEpisode', {
+                                    season: String(item.ParentIndexNumber).padStart(2, '0'),
+                                    episode: String(item.IndexNumber).padStart(2, '0'),
+                                })}
+                            </span>
+                            <h1 className="truncate w-full text-right font-semibold">
+                                {item.Name}
+                            </h1>
+                        </div>
                     </div>
                 )}
-                </div>
             </div>
             <div
                 className={`absolute inset-0 z-10 p-4 ${showControls ? '' : 'cursor-none'}`}
@@ -573,7 +564,7 @@ const PlayerControls = ({
                                     onClick={() => {
                                         if (!player || !nextItem) return;
                                         player.pause();
-                                        markItemAsCompleted(item.Id);
+                                        onMarkCompleted(item.Id);
                                         navigate(
                                             buildPlayerUrl(nextItem.Id!, backUrl ?? undefined)
                                         );
@@ -734,9 +725,9 @@ const PlayerControls = ({
                         duration={duration}
                         stepSeconds={10}
                         stepIndicator={stepIndicator}
-                        onClick={(percentage) => {
+                        onClick={(seconds) => {
                             if (!player) return;
-                            player.currentTime(percentage);
+                            player.currentTime(seconds);
                         }}
                         onSeek={(percentage) => {
                             if (!player) return;
@@ -829,22 +820,29 @@ const PlayerControls = ({
                                     <DropdownMenuLabel>{t('subtitles')}</DropdownMenuLabel>
                                     <DropdownMenuSeparator />
                                     <DropdownMenuRadioGroup
-                                        value={subtitleTrackIndex?.toString() || 'off'}
+                                        value={
+                                            subtitleTrackIndex != null
+                                                ? String(subtitleTrackIndex)
+                                                : 'off'
+                                        }
                                         onValueChange={handleSubtitleTrackChange}
                                     >
                                         <DropdownMenuRadioItem value="off">
                                             {t('off')}
                                         </DropdownMenuRadioItem>
-                                        {subtitleStreams.map((stream, index) => (
-                                            <DropdownMenuRadioItem
-                                                key={index}
-                                                value={index.toString()}
-                                            >
-                                                {stream.DisplayTitle ||
-                                                    stream.Language ||
-                                                    'Unknown'}
-                                            </DropdownMenuRadioItem>
-                                        ))}
+                                        {subtitleStreams.map((stream, index) => {
+                                            const trackValue = String(stream.Index ?? index);
+                                            return (
+                                                <DropdownMenuRadioItem
+                                                    key={trackValue}
+                                                    value={trackValue}
+                                                >
+                                                    {stream.DisplayTitle ||
+                                                        stream.Language ||
+                                                        'Unknown'}
+                                                </DropdownMenuRadioItem>
+                                            );
+                                        })}
                                     </DropdownMenuRadioGroup>
                                 </DropdownMenuContent>
                             </DropdownMenu>

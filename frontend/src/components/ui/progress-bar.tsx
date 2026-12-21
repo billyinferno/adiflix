@@ -68,6 +68,7 @@ function ProgressBar({
     const stepTimerRef = useRef<number | null>(null);
     const lastIndicatorIdRef = useRef<number | null>(null);
     const progressRef = useRef<HTMLDivElement>(null);
+    const suppressNextClickRef = useRef(false);
 
     const triggerStepIndicator = useCallback((delta: number) => {
         setStepDelta((prev) => (prev ?? 0) + delta);
@@ -114,11 +115,14 @@ function ProgressBar({
     };
 
     const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (!progressRef.current) return;
+        if (suppressNextClickRef.current) {
+            suppressNextClickRef.current = false;
+            return;
+        }
+        if (!progressRef.current || !duration || duration <= 0) return;
         const rect = progressRef.current.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const percentage = x / rect.width;
-        onClick(percentage * duration);
+        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+        onClick(ratio * duration);
     };
 
     const handleProgressHover = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -155,10 +159,13 @@ function ProgressBar({
 
     const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
         if (!isScrubbing) return;
-        e.currentTarget.releasePointerCapture(e.pointerId);
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        }
 
         const finalPercent = getPercentageFromEvent(e.clientX);
         setIsScrubbing(false);
+        suppressNextClickRef.current = true;
         onSeek(finalPercent);
     };
 
