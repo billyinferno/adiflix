@@ -203,7 +203,7 @@ const MediaBar = ({
                                                     {item.PremiereDate && (
                                                         <Badge
                                                             variant={'outline'}
-                                                            key={item.PremiereDate}
+                                                            key={item.Id + '-premierdate-' + item.PremiereDate}
                                                             data-id={item.PremiereDate}
                                                             className="text-white"
                                                         >
@@ -213,7 +213,7 @@ const MediaBar = ({
                                                     {item.Type === 'Series' && item.ChildCount && (
                                                         <Badge
                                                             variant={'outline'}
-                                                            key={item.ChildCount}
+                                                            key={item.Id + '-childcount-' + item.ChildCount}
                                                             data-id={item.ChildCount}
                                                             className="text-white"
                                                         >
@@ -223,7 +223,7 @@ const MediaBar = ({
                                                     {item.Type === 'Series' && item.RecursiveItemCount && (
                                                         <Badge
                                                             variant={'outline'}
-                                                            key={item.RecursiveItemCount}
+                                                            key={item.Id + '-episodecount-' + item.RecursiveItemCount}
                                                             data-id={item.RecursiveItemCount}
                                                             className="text-white"
                                                         >
