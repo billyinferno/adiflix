@@ -5,7 +5,7 @@ import { getBackendStudioImageUrl } from '@pelagica/core';
 import { useState } from 'react';
 import { Link } from 'react-router';
 
-const DARK_THEME_LOGO_COLORS = ['ffffff', 'bababa'] as const;
+const DARK_THEME_LOGO_COLORS = ['ffffff', '4b4b4b'] as const;
 const LIGHT_THEME_LOGO_COLORS = ['171717', '595959'] as const;
 
 interface StudioCardProps {

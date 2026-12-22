@@ -14,6 +14,8 @@ export type UseItemsHook = (id: string, params: ItemsQueryParams) => ItemsQueryR
 export interface ItemsListPageProps {
     /** The parent item (genre, studio, etc.) — used for id + title */
     item: BaseItemDto;
+    /** Logo for the page in case we have logo (e.g., for studio) */
+    logo?: string;
     /** The hook used to fetch children for this item */
     useItems: UseItemsHook;
     /** Poster aspect ratio class for grid items */
@@ -29,6 +31,7 @@ export interface ItemsListPageProps {
 /** Items belonging to a single parent item (genre, studio, ...). */
 const ItemsListPage = ({
     item,
+    logo,
     useItems,
     itemAspectClass,
     listTitle,
@@ -41,6 +44,7 @@ const ItemsListPage = ({
     return (
         <ItemsGridPage
             title={listTitle ?? item.Name ?? undefined}
+            logo={logo}
             state={state}
             result={result}
             itemAspectClass={itemAspectClass}

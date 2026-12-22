@@ -102,6 +102,8 @@ const ItemDisplay = ({ item, aspectClass, overlay, linkUrl }: ItemDisplayProps) 
 export interface ItemsGridPageProps {
     /** Heading shown above the grid */
     title?: string;
+    /** Logo for the page in case we have logo (e.g., for studio) */
+    logo?: string;
     /** Sort/pagination state from useItemsGridState() */
     state: ItemsGridState;
     /** Result of fetching items for `state.params` */
@@ -126,6 +128,7 @@ export interface ItemsGridPageProps {
  */
 const ItemsGridPage = ({
     title,
+    logo,
     state,
     result,
     itemAspectClass = 'aspect-2/3',
@@ -134,6 +137,7 @@ const ItemsGridPage = ({
     showFilters = true,
 }: ItemsGridPageProps) => {
     const { t } = useTranslation(['item', 'library']);
+    const [imageFailed, setImageFailed] = useState(true);
     const { data: items, isLoading: loadingItems, error } = result;
     const { page, sortBy, sortOrder, filters, pageSize, setPage, setSortBy, setSortOrder, setFilters } = state;
 
@@ -144,7 +148,19 @@ const ItemsGridPage = ({
     return (
         <div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-                <h2 className="text-2xl font-bold">{title}</h2>
+                <div className="min-w-0 flex items-center">
+                    {logo && !imageFailed && (
+                        <img
+                            src={logo}
+                            alt={title || 'No Name'}
+                            className="h-9 sm:h-11 md:h-12 w-auto max-w-[220px] sm:max-w-[280px] object-contain object-left"
+                            onError={() => setImageFailed(true)}
+                        />
+                    )}
+                    {imageFailed && (
+                        <h2 className="text-2xl font-bold">{title}</h2>
+                    )}
+                </div>
                 {showFilters && (
                     <ButtonGroup>
                         <Select onValueChange={setSortBy} value={sortBy}>

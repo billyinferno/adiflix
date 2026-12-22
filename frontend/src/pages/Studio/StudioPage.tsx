@@ -2,11 +2,16 @@ import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { memo } from 'react';
 import Page from '../Page';
-import { useItem } from '@pelagica/core';
+import { getBackendStudioImageUrl, useItem } from '@pelagica/core';
 import { useStudioItems } from '@pelagica/core';
 import { getUserId } from '@pelagica/core';
 import { Skeleton } from '@/components/ui/skeleton';
 import ItemsListPage from '@/components/ItemsListPage';
+import { getEffectiveTheme } from '@/utils/effectiveTheme';
+import { useTheme } from '@/components/theme-provider';
+
+const DARK_THEME_LOGO_COLORS = ['ffffff', '4b4b4b'] as const;
+const LIGHT_THEME_LOGO_COLORS = ['171717', '595959'] as const;
 
 const GRID_COLS =
     'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9';
@@ -35,9 +40,17 @@ const StudioPageSkeleton = memo(() => (
 StudioPageSkeleton.displayName = 'StudioPageSkeleton';
 
 const StudioPage = () => {
+    const { theme } = useTheme();
     const { t } = useTranslation('item');
     const { itemId } = useParams<{ itemId: string }>();
     const { data: item, isLoading, error } = useItem(itemId, true, getUserId() || undefined);
+
+    const [monoColor, monoColor2] =
+            getEffectiveTheme(theme) === 'dark' ? DARK_THEME_LOGO_COLORS : LIGHT_THEME_LOGO_COLORS;
+    const studioImageUrl =
+        !isLoading && item?.Name
+            ? getBackendStudioImageUrl(item.Name, monoColor, monoColor2)
+            : undefined;
 
     return (
         <Page
@@ -46,7 +59,7 @@ const StudioPage = () => {
         >
             {isLoading && <StudioPageSkeleton />}
             {error && <p>Error loading item details.</p>}
-            {item && <ItemsListPage item={item} useItems={useStudioItems} />}
+            {item && <ItemsListPage item={item} logo={studioImageUrl} useItems={useStudioItems} />}
         </Page>
     );
 };
