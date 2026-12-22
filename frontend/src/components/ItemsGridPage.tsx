@@ -140,6 +140,7 @@ const ItemsGridPage = ({
     const [imageFailed, setImageFailed] = useState(true);
     const { data: items, isLoading: loadingItems, error } = result;
     const { page, sortBy, sortOrder, filters, pageSize, setPage, setSortBy, setSortOrder, setFilters } = state;
+    console.log(logo)
 
     const totalPages = items?.totalCount ? Math.ceil(items.totalCount / pageSize) : 0;
     const gridCols =
@@ -149,7 +150,7 @@ const ItemsGridPage = ({
         <div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                 <div className="min-w-0 flex items-center">
-                    {logo && !imageFailed && (
+                    {logo && (
                         <img
                             src={logo}
                             alt={title || 'No Name'}
@@ -157,7 +158,7 @@ const ItemsGridPage = ({
                             onError={() => setImageFailed(true)}
                         />
                     )}
-                    {imageFailed && (
+                    {logo === undefined && imageFailed && (
                         <h2 className="text-2xl font-bold">{title}</h2>
                     )}
                 </div>
