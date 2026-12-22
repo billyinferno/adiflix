@@ -25,6 +25,8 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { getLastAudioLanguage, getLastSubtitleLanguage } from '@/utils/localstorageLastlanguage';
 import { useMusicPlayback } from '@/hooks/useMusicPlayback';
+import { useLiveTvChannelList } from '@/pages/Live/useLiveTvChannelList';
+import { addRecentChannel } from '@/pages/Live/liveTvUtils';
 import {
     hideTrafficLights,
     showTrafficLights,
@@ -193,6 +195,27 @@ const PlayerPage = () => {
     const liveStreamIdRef = useRef<string | undefined>(undefined);
     const pendingAudioSwitchSeekRef = useRef<number | null>(null);
     const [isFullscreen, setIsFullscreen] = useState(false);
+
+    const isLiveChannel = item?.Type === 'TvChannel';
+    const { channels: liveChannels } = useLiveTvChannelList({
+        sortMode: localStorage.getItem('liveTvSortMode') === '"name"' ? 'name' : 'number',
+        enabled: isLiveChannel,
+    });
+    const adjacentChannels = useMemo(() => {
+        if (!isLiveChannel || liveChannels.length < 2) return null;
+        const index = liveChannels.findIndex((channel) => channel.Id === itemId);
+        if (index < 0) return null;
+        const count = liveChannels.length;
+        return {
+            previousItem: liveChannels[(index - 1 + count) % count],
+            nextItem: liveChannels[(index + 1) % count],
+        };
+    }, [isLiveChannel, liveChannels, itemId]);
+
+    useEffect(() => {
+        if (isLiveChannel && itemId) addRecentChannel(itemId);
+    }, [isLiveChannel, itemId]);
+
     const {
         data: adjacentItems,
         isLoading: isLoadingAdjacentItems,
@@ -576,8 +599,9 @@ const PlayerPage = () => {
                 isFullscreen={isFullscreen}
                 onFullscreenToggle={handleToggleFullscreen}
                 mediaSegments={mediaSegments}
-                previousItem={adjacentItems?.previousItem}
-                nextItem={adjacentItems?.nextItem}
+                previousItem={adjacentChannels?.previousItem ?? adjacentItems?.previousItem}
+                nextItem={adjacentChannels?.nextItem ?? adjacentItems?.nextItem}
+                liveChannels={isLiveChannel ? liveChannels : undefined}
                 srcUrl={streamResult.url}
                 containerRef={containerRef}
                 onMarkCompleted={handleMarkCompleted}

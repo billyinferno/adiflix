@@ -7,9 +7,13 @@
         ".": "./src/index.ts",
         "./i18n": "./src/i18n/index.ts"
     },
+    "scripts": {
+        "format": "prettier --write .",
+        "format:check": "prettier --check ."
+    },
     "dependencies": {
         "@jellyfin/sdk": "^1.0.2",
-        "@pelagica/i18n": "^1.1.20",
+        "@pelagica/i18n": "^1.1.22",
         "axios": "^1.20.0",
         "country-flag-icons": "^1.6.19",
         "i18next": "^27.2.12",
@@ -23,6 +27,7 @@
     },
     "devDependencies": {
         "@types/react": "^19.3.3",
+        "prettier": "3.9.10",
         "typescript": "~5.9.3"
     }
 }

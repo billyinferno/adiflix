@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/select';
 import { useTranslation } from 'react-i18next';
 import PeopleRow from './PeopleRow';
+import ExtrasRow from './ExtrasRow';
 import BaseMediaPage from './BaseMediaPage';
 import CollectionRows from './CollectionRows';
 import MoreLikeThisRow from './MoreLikeThisRow';
@@ -343,6 +344,10 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                     )}
                 </div>
 
+                <ExtrasRow
+                    title={<h3 className="text-3xl font-bold">{t('extras')}</h3>}
+                    item={item}
+                />
                 <PeopleRow
                     title={<h3 className="text-3xl font-bold">{t('cast_and_crew')}</h3>}
                     people={item.People || []}

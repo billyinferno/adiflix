@@ -21,6 +21,9 @@ includes:
     tv-frontend:
         taskfile: ./packages/tv-frontend/Taskfile.yml
         dir: ./packages/tv-frontend
+    core:
+        taskfile: ./packages/core/Taskfile.yml
+        dir: ./packages/core
 
 tasks:
     dev:
@@ -29,12 +32,22 @@ tasks:
             - backend
             - frontend
 
+    format:
+        desc: Format every package that checkup checks
+        deps:
+            - format:frontend
+            - tv-frontend:format
+            - core:format
+            - tizen:format
+            - webos:format
+
     checkup:
         desc: Run all checks (lint, format, and tests)
         deps:
             - lint
             - format:check
             - tv-frontend:format:check
+            - core:format:check
             - tv-frontend:lint
             - tizen:format:check
             - tizen:lint

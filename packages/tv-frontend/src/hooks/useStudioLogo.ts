@@ -7,34 +7,38 @@ interface UseStudioLogoResult {
     error: Error | undefined;
 }
 
+interface StudioLogoState {
+    studioName: string | undefined;
+    logoPath: string | undefined;
+    error: Error | undefined;
+}
+
 export function useStudioLogo(studioName: string | undefined): UseStudioLogoResult {
-    const [logoPath, setLogoPath] = useState<string | undefined>(undefined);
-    const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<Error | undefined>(undefined);
+    const [state, setState] = useState<StudioLogoState>({
+        studioName,
+        logoPath: undefined,
+        error: undefined,
+    });
 
     useEffect(() => {
         if (!studioName) {
-            setLogoPath(undefined);
-            setIsLoading(false);
-            setError(undefined);
             return;
         }
 
         let cancelled = false;
 
-        setIsLoading(true);
-        setError(undefined);
-
         getLogoPath(studioName)
             .then((path) => {
                 if (cancelled) return;
-                setLogoPath(path);
-                setIsLoading(false);
+                setState({ studioName, logoPath: path, error: undefined });
             })
             .catch((e) => {
                 if (cancelled) return;
-                setError(e instanceof Error ? e : new Error(String(e)));
-                setIsLoading(false);
+                setState({
+                    studioName,
+                    logoPath: undefined,
+                    error: e instanceof Error ? e : new Error(String(e)),
+                });
             });
 
         return () => {
@@ -42,5 +46,15 @@ export function useStudioLogo(studioName: string | undefined): UseStudioLogoResu
         };
     }, [studioName]);
 
-    return { logoPath, isLoading, error };
+    if (!studioName) {
+        return { logoPath: undefined, isLoading: false, error: undefined };
+    }
+
+    const isCurrentStudio = state.studioName === studioName;
+
+    return {
+        logoPath: isCurrentStudio ? state.logoPath : undefined,
+        isLoading: !isCurrentStudio,
+        error: isCurrentStudio ? state.error : undefined,
+    };
 }

@@ -1,9 +1,11 @@
 import {
     Tabs,
     TabsContent,
+    TabsList,
+    TabsTrigger,
 } from '@/components/ui/tabs';
 import Page from '../Page';
-import { COLLECTION_ITEM_TYPES, DIRECT_PLAY_COLLECTION_TYPES, useUserViews } from '@pelagica/core';
+import { DIRECT_PLAY_COLLECTION_TYPES, useUserViews } from '@pelagica/core';
 import { useMemo, useState, useEffect } from 'react';
 import { useLibraryItems } from '@pelagica/core';
 import { useSearchParams } from 'react-router';
@@ -41,7 +43,6 @@ import {
 } from '@/components/ui/select';
 import type {
     BaseItemDto,
-    CollectionType,
     ItemFilter,
     ItemSortBy,
     SortOrder,
@@ -49,15 +50,21 @@ import type {
 import { ButtonGroup } from '@/components/ui/button-group';
 import LibraryItem from './LibraryItem';
 import HomeVideoGrid, { TARGET_ROW_HEIGHT } from './HomeVideoGrid';
-import { SUPPORTED_LIBRARY_COLLECTION_TYPES } from '../../utils/itemTypes';
+import {
+    getLibraryItemTypes,
+    getLibraryType,
+    isSupportedLibrary,
+    type LibraryType,
+} from '../../utils/itemTypes';
 import { getPrimaryImageUrl, type ImageSize } from '@pelagica/core';
+import JellyfinLibraryIcon from '@/components/JellyfinLibraryIcon';
 
 const ITEM_ROWS = 5;
 const HOME_VIDEO_PAGE_SIZE = 50;
 
 const DEFAULT_POSTER_SIZE = { width: 351, height: 520 };
 
-const ITEM_POSTER_SIZES: Partial<Record<CollectionType, ImageSize>> = {
+const ITEM_POSTER_SIZES: Partial<Record<LibraryType, ImageSize>> = {
     music: { width: 416, height: 416 },
     musicvideos: { width: 700, height: 394 },
     playlists: { width: 416, height: 416 },
@@ -65,7 +72,7 @@ const ITEM_POSTER_SIZES: Partial<Record<CollectionType, ImageSize>> = {
 
 const DEFAULT_POSTER_ASPECT_RATIO = '2/3';
 
-const ITEM_POSTER_ASPECT_RATIOS: Partial<Record<CollectionType, string>> = {
+const ITEM_POSTER_ASPECT_RATIOS: Partial<Record<LibraryType, string>> = {
     music: 'square',
     musicvideos: 'video',
     playlists: 'square',
@@ -78,23 +85,23 @@ const DEFAULT_GRID_CONFIG: GridConfig = {
     breakpoints: [[1536, 9], [1280, 7], [1024, 5], [768, 4], [640, 3], [0, 2]],
 };
 
-const ITEM_GRID_CONFIG: Partial<Record<CollectionType, GridConfig>> = {
+const ITEM_GRID_CONFIG: Partial<Record<LibraryType, GridConfig>> = {
     musicvideos: {
         cols: 'grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6',
         breakpoints: [[1536, 6], [1280, 5], [1024, 4], [768, 3], [0, 2]],
     },
 };
 
-function getGridConfig(collectionType: CollectionType): GridConfig {
+function getGridConfig(collectionType: LibraryType): GridConfig {
     return ITEM_GRID_CONFIG[collectionType] ?? DEFAULT_GRID_CONFIG;
 }
 
-function getColumnCount(width: number, collectionType: CollectionType): number {
+function getColumnCount(width: number, collectionType: LibraryType): number {
     const { breakpoints } = getGridConfig(collectionType);
     return breakpoints.find(([minWidth]) => width >= minWidth)?.[1] ?? 2;
 }
 
-function getPageSize(width: number, collectionType: CollectionType): number {
+function getPageSize(width: number, collectionType: LibraryType): number {
     if (collectionType === 'homevideos') return HOME_VIDEO_PAGE_SIZE;
     return getColumnCount(width, collectionType) * ITEM_ROWS;
 }
@@ -119,7 +126,7 @@ const LibraryContent = ({
     sortBy: ItemSortBy;
     sortOrder: SortOrder;
     page: number;
-    collectionType: CollectionType;
+    collectionType: LibraryType;
     onPageChange: (p: number) => void;
     filters: ItemFilter;
 }) => {
@@ -143,7 +150,7 @@ const LibraryContent = ({
     const { data: libraryData, isLoading } = useLibraryItems(libraryId, {
         limit: pageSize,
         startIndex: page * pageSize,
-        includeItemTypes: COLLECTION_ITEM_TYPES[collectionType],
+        includeItemTypes: getLibraryItemTypes(collectionType),
         sortBy: [sortBy],
         sortOrder,
         filters: (filters as string) !== 'undefined' ? [filters] : [],
@@ -167,7 +174,8 @@ const LibraryContent = ({
     const totalPages = libraryData?.totalCount ? Math.ceil(libraryData.totalCount / pageSize) : 0;
     const gridCols = getGridConfig(collectionType).cols;
     const posterAspectRatio = ITEM_POSTER_ASPECT_RATIOS[collectionType] || DEFAULT_POSTER_ASPECT_RATIO;
-    const isDirectPlay = DIRECT_PLAY_COLLECTION_TYPES.includes(collectionType);
+    const isDirectPlay =
+        collectionType !== 'mixed' && DIRECT_PLAY_COLLECTION_TYPES.includes(collectionType);
     const isHomeVideos = collectionType === 'homevideos';
 
     return (
@@ -246,9 +254,7 @@ const LibraryPage = () => {
 
     const libraryItems = useMemo(() => {
         return (
-            libraries?.Items?.filter((library) =>
-                SUPPORTED_LIBRARY_COLLECTION_TYPES.includes(library.CollectionType!)
-            ) ?? []
+            libraries?.Items?.filter(isSupportedLibrary) ?? []
         );
     }, [libraries?.Items]);
 
@@ -316,7 +322,28 @@ const LibraryPage = () => {
         <Page title={t('title')} requiresAuth className="flex-1">
             <Tabs value={activeLibraryId} onValueChange={handleLibraryChange} className="w-full">
                 <div className="flex flex-col sm:items-center sm:justify-between sm:flex-row gap-2">
-                    <div className="max-w-full overflow-auto hidden sm:flex">{/* just to fill the space */}</div>
+                    <TabsList className="max-w-full overflow-auto hidden sm:flex">
+                        {libraryItems?.map((library) => (
+                            <TabsTrigger key={library.Id} value={library.Id ?? ''}>
+                                <JellyfinLibraryIcon libraryType={getLibraryType(library)} />
+                                {library.Name}
+                            </TabsTrigger>
+                        ))}
+                    </TabsList>
+
+                    <Select onValueChange={handleLibraryChange} value={activeLibraryId}>
+                        <SelectTrigger size="sm" className="w-full sm:hidden">
+                            <SelectValue placeholder={t('select_library')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {libraryItems?.map((library) => (
+                                <SelectItem key={library.Id} value={library.Id ?? ''}>
+                                    <JellyfinLibraryIcon libraryType={getLibraryType(library)} />
+                                    {library.Name}
+                                </SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
                     <ButtonGroup>
                         <Select onValueChange={handleSortByChange} value={sortBy}>
                             <SelectTrigger size="sm">
@@ -410,7 +437,7 @@ const LibraryPage = () => {
                                 sortOrder={sortOrder}
                                 page={page}
                                 onPageChange={handlePageChange}
-                                collectionType={library.CollectionType as CollectionType}
+                                collectionType={getLibraryType(library)!}
                                 filters={filters}
                             />
                         </TabsContent>
