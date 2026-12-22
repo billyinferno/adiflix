@@ -209,18 +209,20 @@ const PlayerControls = ({
         };
 
         const handleEnded = () => {
-            if (!nextItem || isLive) return;
+            if (isLive) return;
+
             // mark item as complete regardless we have next episode or not?
             onMarkCompleted(item.Id);
 
+            // check if we got 
             if (!nextItem) {
                 // check if this is TV shows or movie?
                 // for TV show we ill navigate to series page, for movie we will navigate to movie page
-                if (item.SeriesId && item.SeasonId && item.Type === 'Episode') {
-                    // Navigate to series page
-                    navigate(`/item/${item.SeasonId}`);
+                if (item.Type === 'Episode') {
+                    // Navigate to either season Id, Series ID, or actual Item Id
+                    navigate(`/item/${item.SeasonId || item.SeriesId || item.Id}`);
                 }
-                else if (item.Type === 'Movie') {
+                else {
                     // navigate back to the item ID
                     navigate(`/item/${item.Id}`);
                 }
