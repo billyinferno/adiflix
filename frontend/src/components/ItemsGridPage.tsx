@@ -137,28 +137,28 @@ const ItemsGridPage = ({
     showFilters = true,
 }: ItemsGridPageProps) => {
     const { t } = useTranslation(['item', 'library']);
-    const [imageFailed, setImageFailed] = useState(true);
+    const [imageFailed, setImageFailed] = useState(false);
     const { data: items, isLoading: loadingItems, error } = result;
     const { page, sortBy, sortOrder, filters, pageSize, setPage, setSortBy, setSortOrder, setFilters } = state;
-    console.log(logo)
 
     const totalPages = items?.totalCount ? Math.ceil(items.totalCount / pageSize) : 0;
     const gridCols =
         'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9';
+    const showLogo = Boolean(logo) && !imageFailed;
 
     return (
         <div>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
                 <div className="min-w-0 flex items-center">
-                    {logo && (
+                    {showLogo ? (
                         <img
                             src={logo}
                             alt={title || 'No Name'}
                             className="h-9 sm:h-11 md:h-12 w-auto max-w-[220px] sm:max-w-[280px] object-contain object-left"
                             onError={() => setImageFailed(true)}
                         />
-                    )}
-                    {logo === undefined && imageFailed && (
+                    ) :
+                    (
                         <h2 className="text-2xl font-bold">{title}</h2>
                     )}
                 </div>
