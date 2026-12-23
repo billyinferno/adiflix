@@ -16,6 +16,9 @@ export function useSeasons(seriesId: string | null | undefined) {
                 sortBy: ['SortName'],
                 sortOrder: ['Ascending'],
                 locationTypes: ['FileSystem'],
+                fields: [
+                    'ChildCount',
+                ],
             });
             return response.data.Items || [];
         },

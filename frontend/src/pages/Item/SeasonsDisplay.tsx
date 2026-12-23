@@ -1,13 +1,15 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { useSeasons } from '@pelagica/core';
+import { useConfig, useSeasons } from '@pelagica/core';
 import { getPrimaryImageUrl } from '@pelagica/core';
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { ImageOff } from 'lucide-react';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import WatchedStateBadge from '@/components/WatchedStateBadge';
 
 const SeasonCard = memo(({ season }: { season: BaseItemDto }) => {
+    const { config } = useConfig();
     const { t } = useTranslation(['item', 'common']);
     const [imageError, setImageError] = useState(false);
 
@@ -40,6 +42,10 @@ const SeasonCard = memo(({ season }: { season: BaseItemDto }) => {
                         <ImageOff className="w-12 h-12 text-muted-foreground" />
                     </div>
                 )}
+                <WatchedStateBadge
+                    item={season}
+                    show={config?.watchedStateBadgeHomeScreen || false}
+                />
                 <div className="absolute inset-0 rounded-md pointer-events-none poster-card-outline z-20" />
             </div>
             <p className="mt-2 text-md line-clamp-1 text-ellipsis break-all">

@@ -16,7 +16,7 @@ const WatchedStateBadge = ({ item, show }: WatchedStateBadgeProps) => {
     const unplayedItemCount = item?.UserData?.UnplayedItemCount;
     const playedItem = item?.UserData?.Played;
     const shouldShowUnplayedCount =
-        (item?.Type === 'Series' || item?.Type === 'BoxSet') &&
+        (item?.Type === 'Series' || item?.Type === 'BoxSet' || item?.Type === 'Season') &&
         unplayedItemCount !== undefined &&
         !playedItem;
 

@@ -19,11 +19,13 @@ const EpisodeComponent = memo(
         navigate,
         className,
         backUrl,
+        border,
     }: {
         episode: BaseItemDto;
         navigate: ReturnType<typeof useNavigate>;
         className?: string;
         backUrl: string;
+        border?: boolean;
     }) => {
         const { t } = useTranslation('item');
         const [imageError, setImageError] = useState(false);
@@ -52,7 +54,7 @@ const EpisodeComponent = memo(
         return (
             <GeneralItemContextMenu item={episode} playLink={buildPlayerUrl(episode.Id!, backUrl)}>
                 <Link to={`/item/${episode.Id}`} key={episode.Id} className={'group ' + className}>
-                    <div className="relative w-full aspect-video rounded-md overflow-hidden">
+                    <div className={"relative w-full aspect-video rounded-md overflow-hidden " + (border ? "border-2 border-adiflix" : '')}>
                         {imageError ? (
                             <div className="w-full h-full bg-muted flex items-center justify-center rounded-md">
                                 <ImageOff className="w-12 h-12 text-muted-foreground" />
@@ -168,12 +170,13 @@ const EpisodesGrid = memo(
             <div className="flex flex-col gap-4">
                 {title}
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
-                    {episodes?.filter((item) => item.Id !== itemId).map((item) => (
+                    {episodes?.map((item) => (
                         <EpisodeComponent
                             key={item.Id}
                             episode={item}
                             navigate={navigate}
                             backUrl={location.pathname + location.search}
+                            border={item.Id === itemId}
                         />
                     ))}
                 </div>
@@ -201,13 +204,14 @@ const EpisodesRow = memo(
             <SectionScroller
                 title={title}
                 items={
-                    episodes?.filter((item)=> item.Id !== itemId).map((item) => (
+                    episodes?.map((item) => (
                         <EpisodeComponent
                             key={item.Id}
                             episode={item}
                             navigate={navigate}
                             backUrl={location.pathname + location.search}
                             className="w-min min-w-48 lg:min-w-64 2xl:min-w-80"
+                            border={item.Id === itemId}
                         />
                     )) || []
                 }
