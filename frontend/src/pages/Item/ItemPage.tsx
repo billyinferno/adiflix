@@ -1,20 +1,29 @@
+import {
+    useCallback,
+    useRef,
+    useState,
+    Fragment,
+    memo,
+    type TouchEvent,
+} from 'react';
 import { Navigate, useParams } from 'react-router';
+import { RefreshCw } from 'lucide-react';
 import Page from '../Page';
-import { useItem, useUserConfiguration } from '@pelagica/core';
+import { useItem, useUserConfiguration, useConfig, useItemCollections, getUserId } from '@pelagica/core';
 import MoviePage from './MoviePage';
 import SeriesPage from './SeriesPage';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Fragment, memo } from 'react';
-import { useTranslation } from 'react-i18next';
-import { useConfig } from '@pelagica/core';
-import { useItemCollections } from '@pelagica/core';
 import EpisodePage from './EpisodePage';
 import SeasonPage from './SeasonPage';
-import { getUserId } from '@pelagica/core';
 import BoxSetPage from './BoxSetPage';
 import PlaylistPage from './PlaylistPage';
+import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
+import { useTranslation } from 'react-i18next';
 import { isMusicPlaylist } from '@/utils/itemUrl';
 import type { BaseItemKind } from '@jellyfin/sdk/lib/generated-client/models';
+
+const PULL_THRESHOLD = 72;
+const MAX_PULL = 112;
 
 const ItemPageSkeleton = memo(() => {
     return (
@@ -105,15 +114,76 @@ const ItemPage = () => {
     const { t } = useTranslation('item');
     const params = useParams<{ itemId: string }>();
     const itemId = params.itemId;
+    const userId = getUserId() || undefined;
 
     const { config, loading: configLoading } = useConfig();
-    const { data: item, isLoading, error } = useItem(itemId, true, getUserId() || undefined);
-    const { data: userConfiguration, isLoading: isLoadingUserConfiguration, error: userConfigurationError, } = useUserConfiguration(getUserId());
+    const { data: item, isLoading, error } = useItem(itemId, true, userId);
+    const { data: userConfiguration, isLoading: isLoadingUserConfiguration, error: userConfigurationError } = useUserConfiguration(userId);
 
     // Lightweight membership check running in parallel with the item fetch, so
     // the page renders with collection skeletons already reserved (no layout shift).
     const collectionsEnabled = !configLoading && config.itemPage?.showCollections !== false;
     const { isLoading: collectionsLoading } = useItemCollections(itemId, collectionsEnabled);
+
+    const [pullDistance, setPullDistance] = useState(0);
+    const [isRefreshing, setIsRefreshing] = useState(false);
+
+    const startYRef = useRef<number | null>(null);
+    const pullingRef = useRef(false);
+    const pullDistanceRef = useRef(0);
+
+    const resetGesture = useCallback(() => {
+        startYRef.current = null;
+        pullingRef.current = false;
+        pullDistanceRef.current = 0;
+        setPullDistance(0);
+    }, []);
+
+    const handleRefresh = useCallback(() => {
+        if (isRefreshing) return;
+        setIsRefreshing(true);
+        setPullDistance(56);
+        window.location.reload();
+    }, [isRefreshing]);
+
+    const handleTouchStart = useCallback(
+        (e: TouchEvent<HTMLDivElement>) => {
+            if (isRefreshing || e.touches.length !== 1) return;
+            if (window.scrollY > 0) return;
+            startYRef.current = e.touches[0].clientY;
+            pullingRef.current = false;
+        },
+        [isRefreshing]
+    );
+
+    const handleTouchMove = useCallback(
+        (e: TouchEvent<HTMLDivElement>) => {
+            if (isRefreshing || startYRef.current === null || e.touches.length !== 1) return;
+
+            const deltaY = e.touches[0].clientY - startYRef.current;
+            if (deltaY <= 0 || window.scrollY > 0) {
+                if (pullingRef.current) resetGesture();
+                return;
+            }
+
+            pullingRef.current = true;
+            // Dampened pull curve so it feels natural on mobile
+            const dampened = Math.min(MAX_PULL, deltaY * 0.55);
+            pullDistanceRef.current = dampened;
+            setPullDistance(dampened);
+        },
+        [isRefreshing, resetGesture]
+    );
+
+    const handleTouchEnd = useCallback(() => {
+        if (isRefreshing) return;
+        const shouldRefresh = pullingRef.current && pullDistanceRef.current >= PULL_THRESHOLD;
+        if (shouldRefresh) {
+            void handleRefresh();
+        } else {
+            resetGesture();
+        }
+    }, [isRefreshing, handleRefresh, resetGesture]);
 
     const redirectPath =
         item?.Type === 'Playlist' && isMusicPlaylist(item.MediaType)
@@ -124,42 +194,83 @@ const ItemPage = () => {
     if (redirectPath) return <Navigate to={redirectPath} replace />;
 
     const isFullPageItem = item && FULL_PAGE_ITEM_TYPES.includes(item.Type as BaseItemKind);
+    const readyToTrigger = pullDistance >= PULL_THRESHOLD;
 
     return (
-        <Page
-            title={item ? `${item.Name}` : isLoading ? t('loading') : t('item_not_found')}
-            className="flex-1 flex flex-col"
-            overlayHeader={isFullPageItem || isLoading || configLoading || collectionsLoading || isLoadingUserConfiguration}
-            pagePadding={!isFullPageItem}
+        <div
+            key={itemId}
+            onTouchStart={handleTouchStart}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={handleTouchEnd}
+            onTouchCancel={resetGesture}
+            className="relative flex-1 flex flex-col touch-pan-y"
         >
-            {(isLoading || configLoading || collectionsLoading || isLoadingUserConfiguration) && <ItemPageSkeleton />}
-            {(error || userConfigurationError) && <p>Error loading item details.</p>}
-            {item &&
-                !collectionsLoading &&
-                (() => {
-                    switch (item.Type) {
-                        case 'Movie':
-                            return <MoviePage item={item} config={config} userConfiguration={userConfiguration} />;
-                        case 'Series':
-                            return <SeriesPage item={item} config={config} />;
-                        case 'Episode':
-                            return <EpisodePage item={item} config={config} userConfiguration={userConfiguration} />;
-                        case 'Season':
-                            return <SeasonPage item={item} config={config} />;
-                        case 'BoxSet':
-                            return <BoxSetPage item={item} config={config} />;
-                        case 'Playlist':
-                            return <PlaylistPage item={item} config={config} />;
-                        default:
-                            return (
-                                <p>
-                                    Unsupported item type "{item.Type}" for item "{item.Name}" with
-                                    ID "{item.Id}"
-                                </p>
-                            );
-                    }
-                })()}
-        </Page>
+            {/* Mobile pull-to-refresh pill */}
+            <div
+                aria-hidden="true"
+                className={cn(
+                    'md:hidden pointer-events-none fixed top-20 inset-x-0 z-40 flex justify-center transition-opacity duration-150',
+                    pullDistance > 8 || isRefreshing ? 'opacity-100' : 'opacity-0'
+                )}
+            >
+                <div
+                    className="flex items-center gap-2 rounded-full border border-border bg-background/85 px-3.5 py-1.5 text-xs font-medium shadow-md backdrop-blur"
+                    style={{
+                        transform: `translate3d(0, ${Math.min(pullDistance * 0.45, 36)}px, 0)`,
+                    }}
+                >
+                    <RefreshCw
+                        className={cn(
+                            'h-3.5 w-3.5 transition-transform duration-150',
+                            isRefreshing && 'animate-spin',
+                            !isRefreshing && readyToTrigger && 'rotate-180 text-adiflix'
+                        )}
+                    />
+                    <span>
+                        {isRefreshing
+                            ? t('loading')
+                            : readyToTrigger
+                            ? 'Release to refresh'
+                            : 'Pull to refresh'}
+                    </span>
+                </div>
+            </div>
+
+            <Page
+                title={item ? `${item.Name}` : isLoading ? t('loading') : t('item_not_found')}
+                className="flex-1 flex flex-col"
+                overlayHeader={isFullPageItem || isLoading || configLoading || collectionsLoading || isLoadingUserConfiguration}
+                pagePadding={!isFullPageItem}
+            >
+                {(isLoading || configLoading || collectionsLoading || isLoadingUserConfiguration) && <ItemPageSkeleton />}
+                {(error || userConfigurationError) && <p>Error loading item details.</p>}
+                {item &&
+                    !collectionsLoading &&
+                    (() => {
+                        switch (item.Type) {
+                            case 'Movie':
+                                return <MoviePage item={item} config={config} userConfiguration={userConfiguration} />;
+                            case 'Series':
+                                return <SeriesPage item={item} config={config} />;
+                            case 'Episode':
+                                return <EpisodePage item={item} config={config} userConfiguration={userConfiguration} />;
+                            case 'Season':
+                                return <SeasonPage item={item} config={config} />;
+                            case 'BoxSet':
+                                return <BoxSetPage item={item} config={config} />;
+                            case 'Playlist':
+                                return <PlaylistPage item={item} config={config} />;
+                            default:
+                                return (
+                                    <p>
+                                        Unsupported item type "{item.Type}" for item "{item.Name}" with
+                                        ID "{item.Id}"
+                                    </p>
+                                );
+                        }
+                    })()}
+            </Page>
+        </div>
     );
 };
 

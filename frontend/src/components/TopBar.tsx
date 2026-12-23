@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type ChangeEvent, type CSSProperties } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, type ChangeEvent, type CSSProperties, type ReactNode } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router';
 import {
     ChartLine,
@@ -108,6 +108,119 @@ import ServerLogo from './ServerLogo';
 import { getItemUrl } from '@/utils/itemUrl.ts';
 
 const noDragStyle = { '--wails-draggable': 'no-drag' } as CSSProperties;
+
+interface PillRect {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+    visible: boolean;
+}
+
+const lastPillRects: Record<'desktop' | 'mobile', PillRect | null> = {
+    desktop: null,
+    mobile: null,
+};
+
+const applyPillRect = (pill: HTMLSpanElement, rect: PillRect) => {
+    pill.style.transform = `translateX(${rect.left}px)`;
+    pill.style.top = `${rect.top}px`;
+    pill.style.width = `${rect.width}px`;
+    pill.style.height = `${rect.height}px`;
+    pill.style.opacity = rect.visible ? '1' : '0';
+};
+
+const SlidingNav = ({
+    navId,
+    activeKey,
+    className,
+    children,
+}: {
+    navId: 'desktop' | 'mobile';
+    activeKey: string;
+    className?: string;
+    children: ReactNode;
+}) => {
+    const navRef = useRef<HTMLElement>(null);
+    const pillRef = useRef<HTMLSpanElement>(null);
+    const hasMeasuredRef = useRef(false);
+
+    useLayoutEffect(() => {
+        const nav = navRef.current;
+        const pill = pillRef.current;
+        if (!nav || !pill) return;
+
+        let rafId: number | null = null;
+
+        const measure = () => {
+            const activeEl = nav.querySelector<HTMLElement>('[data-active="true"]');
+            if (!activeEl || activeEl.offsetWidth === 0) {
+                pill.style.opacity = '0';
+                if (hasMeasuredRef.current) {
+                    const prev = lastPillRects[navId];
+                    if (prev) lastPillRects[navId] = { ...prev, visible: false };
+                }
+                return;
+            }
+
+            const nextRect: PillRect = {
+                left: activeEl.offsetLeft,
+                top: activeEl.offsetTop,
+                width: activeEl.offsetWidth,
+                height: activeEl.offsetHeight,
+                visible: true,
+            };
+
+            const prevRect = lastPillRects[navId];
+            if (!hasMeasuredRef.current && prevRect) {
+                pill.style.transition = 'none';
+                applyPillRect(pill, prevRect);
+                void pill.offsetWidth;
+                hasMeasuredRef.current = true;
+                lastPillRects[navId] = nextRect;
+                rafId = requestAnimationFrame(() => {
+                    pill.style.transition = '';
+                    applyPillRect(pill, nextRect);
+                });
+                return;
+            }
+
+            if (!hasMeasuredRef.current) {
+                pill.style.transition = 'none';
+                applyPillRect(pill, nextRect);
+                void pill.offsetWidth;
+                pill.style.transition = '';
+                hasMeasuredRef.current = true;
+                lastPillRects[navId] = nextRect;
+                return;
+            }
+
+            pill.style.transition = '';
+            applyPillRect(pill, nextRect);
+            lastPillRects[navId] = nextRect;
+        };
+
+        measure();
+
+        const observer = new ResizeObserver(measure);
+        observer.observe(nav);
+        return () => {
+            observer.disconnect();
+            if (rafId !== null) cancelAnimationFrame(rafId);
+        };
+    }, [navId, activeKey, children]);
+
+    return (
+        <nav ref={navRef} className={cn('relative items-center gap-0.5', className)}>
+            <span
+                ref={pillRef}
+                aria-hidden="true"
+                className="pointer-events-none absolute left-0 rounded-full bg-adiflix opacity-0 transition-[transform,width,height,opacity] duration-300 ease-out"
+            />
+            {children}
+        </nav>
+    );
+};
 
 const AuthorizeQuickConnectDialog = ({
     onAuthorize,
@@ -745,13 +858,21 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
         }
     };
 
-    // Helper function to determine button variant or styling
-    const getButtonVariant = (path: string, libraryId?: string) => {
+    // Helper function to determine whether a nav item is currently active
+    const isNavActive = (path: string, libraryId?: string) => {
         if (libraryId) {
-            return currentPath === path && activeLibraryId === libraryId ? 'adiflix' : 'ghost';
+            return currentPath === path && activeLibraryId === libraryId;
         }
-        return currentPath === path ? 'adiflix' : 'ghost';
+        return currentPath === path;
     };
+
+    const navItemClass = (active: boolean) =>
+        cn(
+            'relative z-10 rounded-full',
+            active && 'text-white hover:text-white hover:bg-transparent dark:hover:bg-transparent'
+        );
+
+    const activeNavKey = `${currentPath}|${activeLibraryId ?? ''}`;
 
     useEffect(() => {
         const handleScroll = () => {
@@ -943,8 +1064,14 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                     )}
 
                     {/* Desktop nav */}
-                    <nav className="hidden md:flex items-center gap-0.5">
-                        <Button asChild variant={getButtonVariant('/')} className='rounded-full' size="sm">
+                    <SlidingNav navId="desktop" activeKey={activeNavKey} className="hidden md:flex">
+                        <Button
+                            asChild
+                            variant="ghost"
+                            data-active={isNavActive('/') ? 'true' : undefined}
+                            className={navItemClass(isNavActive('/'))}
+                            size="sm"
+                        >
                             <Link to="/">
                                 <House className="h-4 w-4" />
                                 {t('home')}
@@ -953,8 +1080,16 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
 
                         {/* loop thru libraries and create buttons for each library */}
                         {libraries.map((library) => {
+                            const active = isNavActive('/library', library.Id);
                             return (
-                                <Button asChild variant={getButtonVariant('/library', library.Id)} className='rounded-full' size="sm" key={library.Id}>
+                                <Button
+                                    asChild
+                                    variant="ghost"
+                                    data-active={active ? 'true' : undefined}
+                                    className={navItemClass(active)}
+                                    size="sm"
+                                    key={library.Id}
+                                >
                                     <Link to={`/library?library=${library.Id}`}>
                                         <JellyfinLibraryIcon libraryType={library.CollectionType} />
                                         {library.Name}
@@ -963,7 +1098,13 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                             );
                         })}
 
-                        <Button asChild variant={getButtonVariant('/search')} className='rounded-full' size="sm">
+                        <Button
+                            asChild
+                            variant="ghost"
+                            data-active={isNavActive('/search') ? 'true' : undefined}
+                            className={navItemClass(isNavActive('/search'))}
+                            size="sm"
+                        >
                             <Link to="/search">
                                 <Search className="h-4 w-4" />
                                 {t('search')}
@@ -976,7 +1117,7 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                             size="sm"
                             onClick={handleOpenRandomItem}
                             disabled={isOpeningRandom}
-                            className="rounded-full"
+                            className="relative z-10 rounded-full"
                         >
                             <Dices className="h-4 w-4" />
                             Random
@@ -984,13 +1125,17 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
 
                         {config?.streamystatsUrl && config?.showStreamystatsButton && (
                             <Button
-                                variant={getButtonVariant('/streamystats')}
+                                variant="ghost"
                                 size="sm"
+                                data-active={isNavActive('/streamystats') ? 'true' : undefined}
                                 onClick={() =>
                                     config.streamystatsUrl &&
                                     openExternalUrl(config.streamystatsUrl)
                                 }
-                                className="cursor-pointer rounded-full"
+                                className={cn(
+                                    'cursor-pointer',
+                                    navItemClass(isNavActive('/streamystats'))
+                                )}
                             >
                                 <ChartLine className="h-4 w-4" />
                                 Streamystats
@@ -1003,7 +1148,7 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => openExternalUrl(link.url)}
-                                className="cursor-pointer rounded-full"
+                                className="relative z-10 cursor-pointer rounded-full"
                             >
                                 <DynamicIcon
                                     name={(link.icon || 'link-2') as IconName}
@@ -1012,26 +1157,48 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                                 {link.text}
                             </Button>
                         ))}
-                    </nav>
+                    </SlidingNav>
 
                     {/* Mobile nav */}
-                    <nav className="flex md:hidden items-center gap-0.5">
-                        <Button asChild variant={getButtonVariant('/')} size="icon" className="h-8 w-8 rounded-full">
+                    <SlidingNav navId="mobile" activeKey={activeNavKey} className="flex md:hidden">
+                        <Button
+                            asChild
+                            variant="ghost"
+                            size="icon"
+                            data-active={isNavActive('/') ? 'true' : undefined}
+                            className={cn('h-8 w-8', navItemClass(isNavActive('/')))}
+                        >
                             <Link to="/">
                                 <House className="h-4 w-4" />
                             </Link>
                         </Button>
 
                         {/* loop thru libraries and create buttons for each library */}
-                        {libraries.map((library) => (
-                            <Button asChild variant={getButtonVariant('/library', library.Id)} size="sm" key={library.Id} className="rounded-full">
-                                <Link to={`/library?library=${library.Id}`}>
-                                    <JellyfinLibraryIcon libraryType={library.CollectionType} />
-                                </Link>
-                            </Button>
-                        ))}
+                        {libraries.map((library) => {
+                            const active = isNavActive('/library', library.Id);
+                            return (
+                                <Button
+                                    asChild
+                                    variant="ghost"
+                                    size="sm"
+                                    key={library.Id}
+                                    data-active={active ? 'true' : undefined}
+                                    className={navItemClass(active)}
+                                >
+                                    <Link to={`/library?library=${library.Id}`}>
+                                        <JellyfinLibraryIcon libraryType={library.CollectionType} />
+                                    </Link>
+                                </Button>
+                            );
+                        })}
 
-                        <Button asChild variant={getButtonVariant('/search')} size="icon" className="h-8 w-8 rounded-full">
+                        <Button
+                            asChild
+                            variant="ghost"
+                            size="icon"
+                            data-active={isNavActive('/search') ? 'true' : undefined}
+                            className={cn('h-8 w-8', navItemClass(isNavActive('/search')))}
+                        >
                             <Link to="/search">
                                 <Search className="h-4 w-4" />
                             </Link>
@@ -1043,7 +1210,7 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                             size="icon"
                             onClick={handleOpenRandomItem}
                             disabled={isOpeningRandom}
-                            className="rounded-full"
+                            className="relative z-10 rounded-full"
                         >
                             <Dices className="h-4 w-4" />
                         </Button>
@@ -1054,7 +1221,7 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => openExternalUrl(link.url)}
-                                className="rounded-full"
+                                className="relative z-10 rounded-full"
                             >
                                 <DynamicIcon
                                     name={(link.icon || 'link-2') as IconName}
@@ -1062,7 +1229,7 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
                                 />
                             </Button>
                         ))}
-                    </nav>
+                    </SlidingNav>
                 </div>
 
                 <UserMenu />
