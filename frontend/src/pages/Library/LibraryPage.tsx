@@ -1,8 +1,6 @@
 import {
     Tabs,
     TabsContent,
-    TabsList,
-    TabsTrigger,
 } from '@/components/ui/tabs';
 import Page from '../Page';
 import { DIRECT_PLAY_COLLECTION_TYPES, useUserViews } from '@pelagica/core';
@@ -57,7 +55,6 @@ import {
     type LibraryType,
 } from '../../utils/itemTypes';
 import { getPrimaryImageUrl, type ImageSize } from '@pelagica/core';
-import JellyfinLibraryIcon from '@/components/JellyfinLibraryIcon';
 
 const ITEM_ROWS = 5;
 const HOME_VIDEO_PAGE_SIZE = 50;
@@ -322,28 +319,7 @@ const LibraryPage = () => {
         <Page title={t('title')} requiresAuth className="flex-1">
             <Tabs value={activeLibraryId} onValueChange={handleLibraryChange} className="w-full">
                 <div className="flex flex-col sm:items-center sm:justify-between sm:flex-row gap-2">
-                    <TabsList className="max-w-full overflow-auto hidden sm:flex">
-                        {libraryItems?.map((library) => (
-                            <TabsTrigger key={library.Id} value={library.Id ?? ''}>
-                                <JellyfinLibraryIcon libraryType={getLibraryType(library)} />
-                                {library.Name}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-
-                    <Select onValueChange={handleLibraryChange} value={activeLibraryId}>
-                        <SelectTrigger size="sm" className="w-full sm:hidden">
-                            <SelectValue placeholder={t('select_library')} />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {libraryItems?.map((library) => (
-                                <SelectItem key={library.Id} value={library.Id ?? ''}>
-                                    <JellyfinLibraryIcon libraryType={getLibraryType(library)} />
-                                    {library.Name}
-                                </SelectItem>
-                            ))}
-                        </SelectContent>
-                    </Select>
+                    <div className="max-w-full overflow-auto hidden sm:flex">{/* just to fill the space */}</div>
                     <ButtonGroup>
                         <Select onValueChange={handleSortByChange} value={sortBy}>
                             <SelectTrigger size="sm">
