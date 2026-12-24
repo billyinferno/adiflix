@@ -174,9 +174,13 @@ function ProgressBar({
     };
 
     const displayPercentage = isScrubbing ? scrubPercentage : progressPercentage;
-    const isStepActive = stepDelta !== null && stepDelta !== 0;
-    const stepLabel =
-        stepDelta && stepDelta > 0 ? `+${stepDelta}` : stepDelta ? `${stepDelta}` : '';
+    const isStepActive = stepDelta !== null;
+    const stepLabel = (stepDelta !== null ?
+        (
+            stepDelta > 0 ? `+${stepDelta}` : `${stepDelta}`
+        ) :
+        ''
+    );
 
     return (
         <div
@@ -227,7 +231,7 @@ function ProgressBar({
                         'flex items-center justify-center rounded-full shadow-lg',
                         'transition-all duration-150 ease-out',
                         isStepActive
-                            ? 'h-7 min-w-12 px-2.5 text-xs font-bold text-white bg-gradient-to-r from-[#ff0033] to-[#ff1e56] scale-100'
+                            ? 'h-7 min-w-12 px-2.5 text-xs font-bold text-white bg-gradient-to-r from-brand to-adiflix scale-100'
                             : 'w-3.5 h-3.5 bg-brand group-hover:scale-125',
                     ].join(' ')}
                 >
