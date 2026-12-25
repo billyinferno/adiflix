@@ -41,6 +41,7 @@ interface VideoPlayerProps {
     onPlaybackError?: (error: MediaError | null) => void;
     pendingAudioSwitchSeekRef: React.MutableRefObject<number | null>;
     subtitleTrackIndex: number | null;
+    isCasting?: boolean;
 }
 
 const shouldOverrideNativeHls = (): boolean => {
@@ -123,6 +124,7 @@ const VideoPlayer = ({
     onPlaybackError,
     pendingAudioSwitchSeekRef,
     subtitleTrackIndex,
+    isCasting = false,
 }: VideoPlayerProps) => {
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const playerRef = useRef<VideoJsPlayer | null>(null);
@@ -135,6 +137,14 @@ const VideoPlayer = ({
     const managedVttTracksRef = useRef<Record<number, ManagedVttTrack>>({});
     const onPlaybackErrorRef = useRef(onPlaybackError);
     const onReadyRef = useRef(onReady);
+    const isCastingRef = useRef(isCasting);
+
+    useEffect(() => {
+        isCastingRef.current = isCasting;
+        if (isCasting && playerRef.current && !playerRef.current.isDisposed()) {
+            playerRef.current.pause();
+        }
+    }, [isCasting]);
 
     useEffect(() => {
         onPlaybackErrorRef.current = onPlaybackError;
@@ -276,7 +286,7 @@ const VideoPlayer = ({
                     hasSeekedRef.current = true;
                 }
                 cleanupSeekListeners();
-                if (shouldAutoplay) {
+                if (shouldAutoplay && !isCastingRef.current) {
                     attemptAutoplay(player);
                 }
             };

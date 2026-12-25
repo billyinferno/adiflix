@@ -25,6 +25,7 @@ import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import { getLastAudioLanguage, getLastSubtitleLanguage } from '@/utils/localstorageLastlanguage';
 import { useMusicPlayback } from '@/hooks/useMusicPlayback';
+import { useChromecast } from '@/hooks/useChromecast';
 import { useLiveTvChannelList } from '@/pages/Live/useLiveTvChannelList';
 import { addRecentChannel } from '@/pages/Live/liveTvUtils';
 import {
@@ -256,6 +257,12 @@ const PlayerPage = () => {
     const { stopPlayback } = usePlaybackStop();
     const { closeLiveStream } = useCloseLiveStream();
     const { clearPlayback } = useMusicPlayback();
+    const cast = useChromecast();
+    const castRef = useRef(cast);
+
+    useEffect(() => {
+        castRef.current = cast;
+    }, [cast]);
 
     useEffect(() => {
         liveStreamIdRef.current = playbackInfo?.liveStreamId;
@@ -414,12 +421,17 @@ const PlayerPage = () => {
             if (!player || player.isDisposed?.()) return;
 
             try {
-                const currentTime = player.currentTime() || 0;
+                const activeCast = castRef.current;
+                const currentTime = activeCast.isCasting
+                    ? activeCast.currentTime
+                    : player.currentTime() || 0;
                 if (currentTime <= PLAYBACK_PROGRESS_REPORT_MIN_PLAYTIME_SECONDS) return;
                 const positionTicks = Math.floor(currentTime * 10000000); // Convert to ticks
-                const isPaused = player.paused();
-                const volumeLevel = (player.volume() ?? 1) * 100;
-                const isMuted = player.muted();
+                const isPaused = activeCast.isCasting ? activeCast.isPaused : player.paused();
+                const volumeLevel = activeCast.isCasting
+                    ? activeCast.volumeLevel * 100
+                    : (player.volume() ?? 1) * 100;
+                const isMuted = activeCast.isCasting ? activeCast.isMuted : player.muted();
 
                 setLastPosition(positionTicks);
 
@@ -541,6 +553,40 @@ const PlayerPage = () => {
             .map((attachment) => getAttachmentUrl(attachment.DeliveryUrl!));
     }, [playbackInfo?.mediaSource.MediaAttachments]);
 
+    const handleToggleCast = useCallback(async () => {
+        if (cast.isCasting) {
+            const lastCastTime = cast.stopCasting();
+            if (player && !player.isDisposed?.() && lastCastTime > 0) {
+                player.currentTime(lastCastTime);
+            }
+            return;
+        }
+
+        if (!item?.Id || !streamResult) return;
+
+        const castSubtitles = subtitleTracks.map((sub) => ({
+            src: getSubtitleUrl(item.Id!, item.Id!, sub.index ?? 0, 'vtt'),
+            srclang: sub.srclang,
+            label: sub.label,
+        }));
+
+        const castSubtitle =
+            item.Type === 'Episode' && item.SeriesName
+                ? `${item.SeriesName} · S${item.ParentIndexNumber ?? 0}E${item.IndexNumber ?? 0}`
+                : item.ProductionYear?.toString();
+
+        await cast.startCasting({
+            url: streamResult.url,
+            contentType: streamResult.mimeType,
+            title: item.Name || '',
+            subtitle: castSubtitle,
+            posterUrl,
+            currentTime: player?.currentTime() || startTicks / 10_000_000,
+            subtitles: castSubtitles,
+            activeSubtitleIndex: subtitleTrackIndex,
+        });
+    }, [cast, item, player, posterUrl, startTicks, streamResult, subtitleTrackIndex, subtitleTracks]);
+
     if (
         isLoading ||
         isLoadingMediaSegments ||
@@ -588,6 +634,7 @@ const PlayerPage = () => {
                 subtitleFonts={subtitleFonts}
                 pendingAudioSwitchSeekRef={pendingAudioSwitchSeekRef}
                 subtitleTrackIndex={subtitleTrackIndex}
+                isCasting={cast.isCasting}
             />
             <PlayerControls
                 item={item}
@@ -605,6 +652,22 @@ const PlayerPage = () => {
                 srcUrl={streamResult.url}
                 containerRef={containerRef}
                 onMarkCompleted={handleMarkCompleted}
+                cast={{
+                    isAvailable: cast.isCastAvailable,
+                    isCasting: cast.isCasting,
+                    deviceName: cast.deviceName,
+                    isPaused: cast.isPaused,
+                    currentTime: cast.currentTime,
+                    duration: cast.duration,
+                    volumeLevel: cast.volumeLevel,
+                    isMuted: cast.isMuted,
+                    onToggleCast: handleToggleCast,
+                    onTogglePlayPause: cast.castTogglePlayPause,
+                    onSeek: cast.castSeek,
+                    onSetVolume: cast.castSetVolume,
+                    onSetMuted: cast.castSetMuted,
+                    onSelectSubtitle: cast.castSelectSubtitle,
+                }}
             />
         </div>
     );

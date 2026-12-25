@@ -16,6 +16,7 @@ import {
     SkipBack,
     Star,
     ListVideo,
+    Cast,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -59,6 +60,23 @@ import { cn } from '../../lib/utils';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import LiveChannelGuide from './LiveChannelGuide';
 
+export interface PlayerCastControls {
+    isAvailable: boolean;
+    isCasting: boolean;
+    deviceName: string | null;
+    isPaused: boolean;
+    currentTime: number;
+    duration: number;
+    volumeLevel: number;
+    isMuted: boolean;
+    onToggleCast: () => void;
+    onTogglePlayPause: () => void;
+    onSeek: (seconds: number) => void;
+    onSetVolume: (level: number) => void;
+    onSetMuted: (muted: boolean) => void;
+    onSelectSubtitle: (index: number | null) => void;
+}
+
 interface PlayerControlsProps {
     item: BaseItemDto;
     player: ReturnType<typeof import('video.js').default> | null;
@@ -75,6 +93,7 @@ interface PlayerControlsProps {
     containerRef: React.RefObject<HTMLDivElement | null>;
     onMarkCompleted: (itemId: string | undefined) => void;
     liveChannels?: BaseItemDto[];
+    cast?: PlayerCastControls;
 }
 
 const PlayerControls = ({
@@ -93,6 +112,7 @@ const PlayerControls = ({
     containerRef,
     onMarkCompleted,
     liveChannels,
+    cast,
 }: PlayerControlsProps) => {
     const { t } = useTranslation('player');
     const [isPlaying, setIsPlaying] = useState(false);
@@ -277,14 +297,25 @@ const PlayerControls = ({
         isLive,
     ]);
 
+    const isCasting = Boolean(cast?.isCasting);
+    const activeIsPlaying = isCasting ? !cast?.isPaused : isPlaying;
+    const activeCurrentTime = isCasting ? (cast?.currentTime ?? 0) : currentTime;
+    const activeDuration = isCasting && (cast?.duration ?? 0) > 0 ? cast!.duration : duration;
+    const activeVolume = isCasting ? (cast?.volumeLevel ?? volume) : volume;
+    const activeIsMuted = isCasting ? Boolean(cast?.isMuted) : isMuted;
+
     const togglePlay = useCallback(() => {
+        if (isCasting) {
+            cast?.onTogglePlayPause();
+            return;
+        }
         if (!player) return;
         if (player.paused()) {
             player.play();
         } else {
             player.pause();
         }
-    }, [player]);
+    }, [cast, isCasting, player]);
 
     const togglePiP = useCallback(async () => {
         if (!player) return;
@@ -303,8 +334,15 @@ const PlayerControls = ({
     }, [player]);
 
     const handleVolumeChange = (values: number[]) => {
-        if (!player || values.length === 0) return;
+        if (values.length === 0) return;
         const newVolume = values[0];
+        if (isCasting) {
+            if (newVolume > 0 && activeIsMuted) cast?.onSetMuted(false);
+            if (newVolume === 0 && !activeIsMuted) cast?.onSetMuted(true);
+            cast?.onSetVolume(newVolume);
+            return;
+        }
+        if (!player) return;
         setVolume(newVolume);
         if (newVolume > 0 && isMuted) player.muted(false);
         if (newVolume === 0 && !isMuted) player.muted(true);
@@ -312,9 +350,13 @@ const PlayerControls = ({
     };
 
     const toggleMute = useCallback(() => {
+        if (isCasting) {
+            cast?.onSetMuted(!activeIsMuted);
+            return;
+        }
         if (!player) return;
         player.muted(!isMuted);
-    }, [player, isMuted]);
+    }, [activeIsMuted, cast, isCasting, isMuted, player]);
 
     const toggleFullscreen = useCallback(() => {
         onFullscreenToggle?.();
@@ -330,10 +372,12 @@ const PlayerControls = ({
         if (value === 'off') {
             onSubtitleTrackChange(null);
             removeLastSubtitleLanguage(item.Id || '');
+            if (isCasting) cast?.onSelectSubtitle(null);
         } else {
             const index = parseInt(value, 10);
             onSubtitleTrackChange(index);
             setLastSubtitleLanguage(item.Id || '', index);
+            if (isCasting) cast?.onSelectSubtitle(index);
         }
     };
 
@@ -343,31 +387,42 @@ const PlayerControls = ({
     };
 
     const handleSkipSegment = (type: MediaSegmentType) => {
-        if (!player) return;
         const segment = getMediaSegment(type);
-        if (segment?.EndTicks) {
-            const endSeconds = ticksToSeconds(segment.EndTicks);
-            player.currentTime(endSeconds);
+        if (!segment?.EndTicks) return;
+        const endSeconds = ticksToSeconds(segment.EndTicks);
+        if (isCasting) {
+            cast?.onSeek(endSeconds);
+            return;
         }
+        if (!player) return;
+        player.currentTime(endSeconds);
     };
 
     const handleSeekBackward = useCallback(() => {
-        if (!player) return;
-        const newTime = Math.max(0, (player.currentTime() || 0) - 10);
-        player.currentTime(newTime);
+        const newTime = Math.max(0, activeCurrentTime - 10);
+        if (isCasting) {
+            cast?.onSeek(newTime);
+        } else {
+            if (!player) return;
+            player.currentTime(newTime);
+        }
         stepIdRef.current += 1;
         setStepIndicator({ id: stepIdRef.current, deltaSeconds: -10 });
         resetHideTimeout();
-    }, [player]);
+    }, [activeCurrentTime, cast, isCasting, player]);
 
     const handleSeekForward = useCallback(() => {
-        if (!player) return;
-        const newTime = Math.min(duration, (player.currentTime() || 0) + 10);
-        player.currentTime(newTime);
+        const newTime = Math.min(activeDuration, activeCurrentTime + 10);
+        if (isCasting) {
+            cast?.onSeek(newTime);
+        } else {
+            if (!player) return;
+            player.currentTime(newTime);
+        }
         stepIdRef.current += 1;
         setStepIndicator({ id: stepIdRef.current, deltaSeconds: 10 });
         resetHideTimeout();
-    }, [player, duration]);
+    }, [activeCurrentTime, activeDuration, cast, isCasting, player]);
 
     const goToNextChannel = useCallback(() => {
         if (nextItem?.Id)
@@ -438,12 +493,16 @@ const PlayerControls = ({
         currentTime > ticksToSeconds(outtroSegment.StartTicks) &&
         currentTime < ticksToSeconds(outtroSegment.EndTicks);
 
-    const clampedCurrentTime = duration > 0 ? Math.min(currentTime, duration) : currentTime;
+    const clampedCurrentTime =
+        activeDuration > 0 ? Math.min(activeCurrentTime, activeDuration) : activeCurrentTime;
     const progressPercentage = Math.min(
         100,
-        duration > 0 ? (clampedCurrentTime / duration) * 100 : 0
+        activeDuration > 0 ? (clampedCurrentTime / activeDuration) * 100 : 0
     );
-    const bufferedPercentage = Math.min(100, duration > 0 ? (bufferedTime / duration) * 100 : 0);
+    const bufferedPercentage = Math.min(
+        100,
+        activeDuration > 0 ? (bufferedTime / activeDuration) * 100 : 0
+    );
 
     const title = item.Type === 'Episode' ? item.SeriesName : item.Name;
 
@@ -453,7 +512,7 @@ const PlayerControls = ({
     const audioStreams = item.MediaStreams?.filter((s) => s.Type === 'Audio') || [];
     const subtitleStreams = item.MediaStreams?.filter((s) => s.Type === 'Subtitle') || [];
 
-    const timeRemaining = duration - currentTime;
+    const timeRemaining = activeDuration - activeCurrentTime;
     const showNextItemPrompt =
         !isLive &&
         nextItem &&
@@ -464,6 +523,18 @@ const PlayerControls = ({
 
     return (
         <>
+            {isCasting && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-black/60">
+                    <div className="flex items-center gap-3 rounded-full bg-zinc-900/90 px-5 py-2.5 text-sm font-medium text-white ring-1 ring-white/15 shadow-xl">
+                        <Cast className="h-4 w-4 text-brand" />
+                        <span>
+                            {cast?.deviceName
+                                ? `Casting to ${cast.deviceName}`
+                                : 'Casting to TV'}
+                        </span>
+                    </div>
+                </div>
+            )}
             <div
                 className="absolute top-0 left-0 w-full p-4 bg-linear-to-b from-black/80 to-transparent z-50 text-gray-200 text-lg flex items-center justify-between gap-4 transition-opacity duration-300"
                 style={{
@@ -745,16 +816,24 @@ const PlayerControls = ({
                         item={item}
                         progressPercentage={progressPercentage}
                         bufferedPercentage={bufferedPercentage}
-                        duration={duration}
+                        duration={activeDuration}
                         stepSeconds={10}
                         stepIndicator={stepIndicator}
                         onClick={(seconds) => {
+                            if (isCasting) {
+                                cast?.onSeek(seconds);
+                                return;
+                            }
                             if (!player) return;
                             player.currentTime(seconds);
                         }}
                         onSeek={(percentage) => {
+                            const targetTime = (percentage / 100) * activeDuration;
+                            if (isCasting) {
+                                cast?.onSeek(targetTime);
+                                return;
+                            }
                             if (!player) return;
-                            const targetTime = (percentage / 100) * duration;
                             player.currentTime(targetTime);
                         }}
                     />
@@ -785,7 +864,7 @@ const PlayerControls = ({
                             onClick={togglePlay}
                             className="cursor-pointer"
                         >
-                            {isPlaying ? <Pause size={24} /> : <Play size={24} />}
+                            {activeIsPlaying ? <Pause size={24} /> : <Play size={24} />}
                         </Button>
                         {nextItem && (
                             <Button
@@ -815,7 +894,7 @@ const PlayerControls = ({
                             </div>
                         ) : (
                             <div className="text-sm ml-2">
-                                {formatPlayTime(clampedCurrentTime)} / {formatPlayTime(duration)}
+                                {formatPlayTime(clampedCurrentTime)} / {formatPlayTime(activeDuration)}
                             </div>
                         )}
                         <div className="text-sm ml-2">
@@ -929,16 +1008,30 @@ const PlayerControls = ({
                             onClick={toggleMute}
                             className="cursor-pointer"
                         >
-                            {isMuted ? <VolumeX /> : <Volume2 />}
+                            {activeIsMuted ? <VolumeX /> : <Volume2 />}
                         </Button>
                         <Slider
                             min={0}
                             max={1}
                             step={0.1}
-                            value={isMuted ? [0] : [volume]}
+                            value={activeIsMuted ? [0] : [activeVolume]}
                             onValueChange={handleVolumeChange}
                             className="w-25 cursor-pointer mr-2"
                         />
+                        {cast?.isAvailable && !isDesktopApp() && (
+                            <Button
+                                variant={'adiflixGhost'}
+                                size={'icon-lg'}
+                                onClick={() => void cast.onToggleCast()}
+                                className="cursor-pointer"
+                                title={isCasting ? 'Stop Casting' : 'Cast to TV'}
+                            >
+                                <Cast
+                                    size={20}
+                                    className={isCasting ? 'text-brand' : ''}
+                                />
+                            </Button>
+                        )}
                         {document.pictureInPictureEnabled && !isDesktopApp() && (
                             <Button
                                 variant={'adiflixGhost'}
