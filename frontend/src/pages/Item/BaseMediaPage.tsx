@@ -63,9 +63,9 @@ const BaseMediaPage = ({
                     <div className="relative w-full h-full">
                         <img
                             className={[
-                                'h-full w-full object-cover object-[60%_center] md:object-center',
+                                'h-full w-full object-cover object-[82%_20%] sm:object-[75%_22%] md:object-center',
                                 'transition-[filter,opacity] duration-700 ease-out',
-                                isBgLoaded ? 'blur-0 opacity-45' : 'blur-lg opacity-0',
+                                isBgLoaded ? 'blur-0 opacity-75 md:opacity-45' : 'blur-lg opacity-0',
                             ].join(' ')}
                             src={getBackdropUrl(itemId || '')}
                             alt={name + ' Backdrop'}
@@ -81,9 +81,9 @@ const BaseMediaPage = ({
                             onReadyChange={setTrailerReady}
                         />
                         {/* Left-to-right dark fade to ensure text readability */}
-                        <div className="absolute inset-0 bg-linear-to-r from-background via-background/75 to-transparent" />
+                        <div className="absolute inset-0 bg-linear-to-b from-background/35 via-background/65 to-background md:bg-none md:bg-linear-to-r md:from-background md:via-background/75 md:to-transparent" />
                         {/* Bottom-to-top fade to background */}
-                        <div className="absolute inset-x-0 bottom-0 h-1/2 bg-linear-to-t from-background via-background/85 to-transparent" />
+                        <div className="absolute inset-x-0 bottom-0 h-3/5 md:h-1/2 bg-linear-to-t from-background via-background/85 to-transparent" />
                     </div>
                 )}
                 {failedBackdrop && <div className="h-full w-full bg-background" />}

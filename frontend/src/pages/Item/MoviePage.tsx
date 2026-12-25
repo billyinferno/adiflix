@@ -94,7 +94,7 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
                             <img
                                 src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
                                 alt={item.Name || ''}
-                                className="h-40 sm:h-48 md:h-52 max-w-[100%] object-contain object-left mb-2"
+                                className="w-auto h-auto max-h-24 sm:max-h-32 md:max-h-36 max-w-[260px] sm:max-w-[380px] lg:max-w-[480px] xl:max-w-[560px] object-contain object-left mb-2 select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]"
                                 onError={() => setFailedLogo(true)}
                             />
                         ) : (
@@ -199,7 +199,7 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
                                     <img
                                         src={getLogoUrl(item.Id, { maxHeight: 400 }, item.ImageTags?.Logo)}
                                         alt={item.Name || ''}
-                                        className="h-40 sm:h-48 md:h-52 max-w-[100%] object-contain object-left mb-2"
+                                        className="w-auto h-auto max-h-24 sm:max-h-32 md:max-h-36 max-w-[260px] sm:max-w-[380px] lg:max-w-[480px] xl:max-w-[560px] object-contain object-left mb-2 select-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.65)]"
                                         onError={() => setFailedLogo(true)}
                                     />
                                 ) : (
