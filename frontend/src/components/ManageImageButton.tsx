@@ -14,12 +14,66 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from './ui/switch';
 import { Label } from './ui/label';
 import { Skeleton } from './ui/skeleton';
+import { Tabs, TabsList, TabsTrigger } from './ui/tabs';
 import { useTranslation } from 'react-i18next';
 import { useUploadItemImage } from '@pelagica/core';
 import FileDropInput from './FileDropInput';
 import { getTmdbThumbnailUrl } from '../utils/tmdbThumbnails';
+import { cn } from '@/lib/utils';
 
 type ManageImagesPage = 'main' | 'upload' | 'find';
+
+const mainImageTabs: ImageType[] = [
+    'Primary',
+    'Backdrop',
+    'Logo',
+    'Thumb',
+    'Art',
+    'Banner',
+    'Disc',
+];
+
+const mainImagePreviewConfig: Partial<
+    Record<
+        ImageType,
+        {
+            frameClassName: string;
+            imgClassName: string;
+            cardSpanClassName?: string;
+        }
+    >
+> = {
+    Primary: {
+        frameClassName: 'w-[181px] h-[272px] max-w-full',
+        imgClassName: 'h-full w-full object-cover',
+    },
+    Backdrop: {
+        frameClassName: 'w-full aspect-video max-w-[320px]',
+        imgClassName: 'h-full w-full object-cover',
+    },
+    Thumb: {
+        frameClassName: 'w-[247px] h-[139px] max-w-full',
+        imgClassName: 'h-full w-full object-cover',
+        cardSpanClassName: 'sm:col-span-2 lg:col-span-2',
+    },
+    Logo: {
+        frameClassName: 'w-full h-[139px] px-4',
+        imgClassName: 'max-h-full max-w-full object-contain',
+    },
+    Art: {
+        frameClassName: 'w-[181px] h-[181px] max-w-full p-2',
+        imgClassName: 'max-h-full max-w-full object-contain',
+    },
+    Banner: {
+        frameClassName: 'w-full h-[100px] px-3',
+        imgClassName: 'max-h-full max-w-full object-contain',
+        cardSpanClassName: 'sm:col-span-2 lg:col-span-2',
+    },
+    Disc: {
+        frameClassName: 'w-[181px] h-[181px] max-w-full p-2',
+        imgClassName: 'h-full w-full rounded-full object-cover',
+    },
+};
 
 const imageTypes: ImageType[] = [
     'Primary',
@@ -171,7 +225,7 @@ const FindImageResultsSkeleton = ({
         <div className="space-y-2">
             <div className="h-5 w-36 rounded bg-accent animate-pulse" />
             <div
-                className={`grid grid-cols-${columnCount} gap-4 max-h-[40vh] overflow-y-auto no-scrollbar`}
+                className={`grid grid-cols-${columnCount} gap-4 sm:max-h-[55vh] xl:max-h-[60vh] overflow-y-auto no-scrollbar`}
             >
                 {Array.from({ length: 6 }).map((_, index) => (
                     <Card key={`find-image-skeleton-${index}`} className="p-0 overflow-hidden">
@@ -200,18 +254,65 @@ const FindImageResultsSkeleton = ({
 const MainPage = ({
     item,
     switchToPage,
+    selectedImageType,
+    onSelectImageType,
 }: {
     item: BaseItemDto;
     switchToPage: (page: ManageImagesPage) => void;
+    selectedImageType: ImageType;
+    onSelectImageType: (imageType: ImageType) => void;
 }) => {
     const { t } = useTranslation('item');
     const { data: images, isLoading, error } = useItemImages(item.Id!);
     const { deleteImage, isDeleting } = useDeleteItemImage();
+    const filteredImages = images?.filter((image) => image.type === selectedImageType) ?? [];
+    const imageCounts = (images ?? []).reduce<Partial<Record<ImageType, number>>>((acc, img) => {
+        acc[img.type] = (acc[img.type] ?? 0) + 1;
+        return acc;
+    }, {});
 
     return (
         <>
-            <div className="space-y-6 no-scrollbar -mx-4 max-h-[50vh] overflow-y-auto px-4">
-                <h2 className="text-lg font-semibold mb-4">{t('manage_images')}</h2>
+            <div className="space-y-4 no-scrollbar -mx-4 max-h-[65vh] flex-1 overflow-y-auto px-4">
+                <h2 className="text-lg font-semibold">{t('manage_images')}</h2>
+
+                <Tabs
+                    value={selectedImageType}
+                    onValueChange={(value) => onSelectImageType(value as ImageType)}
+                >
+                    <TabsList className="h-auto w-full flex-wrap justify-start gap-1.5 rounded-xl bg-muted/50 p-1.5">
+                        {mainImageTabs.map((type) => {
+                            const count = imageCounts[type] ?? 0;
+                            const isActive = selectedImageType === type;
+
+                            return (
+                                <TabsTrigger
+                                    key={type}
+                                    value={type}
+                                    className={cn(
+                                        'flex-none gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+                                        'data-[state=active]:bg-adiflix data-[state=active]:text-white data-[state=active]:shadow-sm',
+                                        !isActive && count === 0 && 'text-muted-foreground/70'
+                                    )}
+                                >
+                                    <span>{type}</span>
+                                    {count > 0 && (
+                                        <span
+                                            className={cn(
+                                                'rounded-full px-1.5 py-0.2 text-[10px] tabular-nums',
+                                                isActive
+                                                    ? 'bg-white/20 text-white'
+                                                    : 'bg-background/80 text-muted-foreground'
+                                            )}
+                                        >
+                                            {count}
+                                        </span>
+                                    )}
+                                </TabsTrigger>
+                            );
+                        })}
+                    </TabsList>
+                </Tabs>
 
                 {isLoading && (
                     <div className="grid grid-cols-2 gap-4">
@@ -235,52 +336,66 @@ const MainPage = ({
                     </div>
                 )}
 
-                {images && images.length === 0 && !isLoading && (
+                {images && filteredImages.length === 0 && !isLoading && (
                     <div className="flex items-center justify-center py-8 text-sm text-muted-foreground">
-                        No images found for this item
+                        No {selectedImageType} images found for this item
                     </div>
                 )}
 
-                <div className="grid grid-cols-2 gap-4">
-                    {images?.map((image: ItemImage) => (
-                        <Card key={`${image.type}-${image.index}`} className="p-0 overflow-hidden">
-                            <CardContent className="p-0 flex flex-col items-center h-full relative">
-                                <img
-                                    src={getItemImageUrl(
-                                        item!.Id!,
-                                        image.type,
-                                        image.index,
-                                        undefined,
-                                        image.tag
-                                    )}
-                                    alt={`${image.type} ${image.index}`}
-                                    className="object-contain max-h-25 my-auto"
-                                />
-                                <div className="bg-secondary w-full flex flex-col items-center justify-center p-2 ">
-                                    <p>{image.type}</p>
-                                    <p className="text-sm font-light text-muted-foreground">
-                                        {image.size?.height} x {image.size?.width}
-                                    </p>
-                                </div>
-                                <Button
-                                    variant={'secondary'}
-                                    size={'icon-sm'}
-                                    className="absolute top-2 right-2 hover:bg-secondary"
-                                    title={t('delete_image')}
-                                    disabled={isDeleting}
-                                    onClick={() =>
-                                        deleteImage({
-                                            itemId: item!.Id!,
-                                            imageType: image.type,
-                                            imageIndex: image.index,
-                                        })
-                                    }
-                                >
-                                    <Trash2 />
-                                </Button>
-                            </CardContent>
-                        </Card>
-                    ))}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                    {filteredImages.map((image: ItemImage) => {
+                        const preview = mainImagePreviewConfig[image.type] ?? {
+                            frameClassName: 'w-[181px] h-[181px] max-w-full',
+                            imgClassName: 'h-full w-full object-contain',
+                        };
+
+                        return (
+                            <Card
+                                key={`${image.type}-${image.index}`}
+                                className={cn('p-0 overflow-hidden', preview.cardSpanClassName)}
+                            >
+                                <CardContent className="p-0 flex flex-col items-center justify-between h-full relative">
+                                    <div className="w-full flex-1 flex items-center justify-center bg-muted/40 p-3">
+                                        <div className={cn('flex items-center justify-center overflow-hidden rounded-md', preview.frameClassName)}>
+                                            <img
+                                                src={getItemImageUrl(
+                                                    item.Id!,
+                                                    image.type,
+                                                    image.index,
+                                                    undefined,
+                                                    image.tag
+                                                )}
+                                                alt={`${image.type} ${image.index}`}
+                                                className={preview.imgClassName}
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="bg-secondary w-full flex flex-col items-center justify-center p-2">
+                                        <p>{image.type}</p>
+                                        <p className="text-sm font-light text-muted-foreground">
+                                            {image.size?.width} x {image.size?.height}
+                                        </p>
+                                    </div>
+                                    <Button
+                                        variant="secondary"
+                                        size="icon-sm"
+                                        className="absolute top-2 right-2 hover:bg-secondary"
+                                        title={t('delete_image')}
+                                        disabled={isDeleting}
+                                        onClick={() =>
+                                            deleteImage({
+                                                itemId: item.Id!,
+                                                imageType: image.type,
+                                                imageIndex: image.index,
+                                            })
+                                        }
+                                    >
+                                        <Trash2 />
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        );
+                    })}
                 </div>
             </div>
             <DialogFooter>
@@ -300,15 +415,17 @@ const MainPage = ({
 const FindImagePage = ({
     item,
     switchToPage,
+    initialImageType,
 }: {
     item: BaseItemDto;
     switchToPage: (page: ManageImagesPage) => void;
+    initialImageType: ImageType;
 }) => {
     const { t } = useTranslation('item');
-    const [selectedImageType, setSelectedImageType] = useState<ImageType>('Primary');
+    const [selectedImageType, setSelectedImageType] = useState<ImageType>(initialImageType);
     const [includeAllLanguages, setIncludeAllLanguages] = useState(false);
     const [includeSeries, setIncludeSeries] = useState(false);
-    const [columnCount, setColumnCount] = useState(3);
+    const [columnCount, setColumnCount] = useState(imageTypeColumns[initialImageType] || 3);
     const [downloadingIndex, setDownloadingIndex] = useState<number | null>(null);
     const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
     const { searchImages, isSearching, results } = useSearchRemoteImages();
@@ -348,7 +465,7 @@ const FindImagePage = ({
                     </h3>
                     <div
                         ref={setScrollContainer}
-                        className={`grid grid-cols-${columnCount} gap-4 max-h-[40vh] overflow-y-auto no-scrollbar`}
+                        className={`grid grid-cols-${columnCount} gap-4 sm:max-h-[55vh] xl:max-h-[60vh] overflow-y-auto no-scrollbar`}
                     >
                         {results.map((image, index) => (
                             <Card
@@ -466,13 +583,15 @@ const FindImagePage = ({
 const UploadImagePage = ({
     item,
     switchToPage,
+    initialImageType,
 }: {
     item: BaseItemDto;
     switchToPage: (page: ManageImagesPage) => void;
+    initialImageType: ImageType;
 }) => {
     const { t } = useTranslation('item');
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
-    const [selectedImageType, setSelectedImageType] = useState<ImageType>('Primary');
+    const [selectedImageType, setSelectedImageType] = useState<ImageType>(initialImageType);
     const { uploadImage, isUploading } = useUploadItemImage();
 
     return (
@@ -493,7 +612,7 @@ const UploadImagePage = ({
 
             <div className="grid grid-cols-2 gap-4">
                 <Select
-                    defaultValue="Primary"
+                    value={selectedImageType}
                     onValueChange={(value) => setSelectedImageType(value as ImageType)}
                 >
                     <SelectTrigger className="w-full">
@@ -542,6 +661,7 @@ const ManageImageButton = ({
     const [isOpen, setIsOpen] = useState(false);
     const { data: currentUser } = useCurrentUser();
     const [page, setPage] = useState<ManageImagesPage>('main');
+    const [selectedImageType, setSelectedImageType] = useState<ImageType>('Primary');
 
     if (showButton === false) return null;
     if (currentUser?.Policy?.IsAdministrator !== true) return null;
@@ -551,6 +671,7 @@ const ManageImageButton = ({
         setIsOpen(open);
         if (!open) {
             setPage('main');
+            setSelectedImageType('Primary');
         }
     };
 
@@ -565,10 +686,29 @@ const ManageImageButton = ({
                     </Button>
                 )}
             </DialogTrigger>
-            <DialogContent className="max-h-[80vh] overflow-y-auto">
-                {page === 'main' && <MainPage item={item} switchToPage={setPage} />}
-                {page === 'find' && <FindImagePage item={item} switchToPage={setPage} />}
-                {page === 'upload' && <UploadImagePage item={item} switchToPage={setPage} />}
+            <DialogContent className="w-[95vw] max-w-[95vw] sm:max-w-2xl md:max-w-4xl xl:max-w-6xl max-h-[85vh] overflow-y-auto flex flex-col">
+                {page === 'main' && (
+                    <MainPage
+                        item={item}
+                        switchToPage={setPage}
+                        selectedImageType={selectedImageType}
+                        onSelectImageType={setSelectedImageType}
+                    />
+                )}
+                {page === 'find' && (
+                    <FindImagePage
+                        item={item}
+                        switchToPage={setPage}
+                        initialImageType={selectedImageType}
+                    />
+                )}
+                {page === 'upload' && (
+                    <UploadImagePage
+                        item={item}
+                        switchToPage={setPage}
+                        initialImageType={selectedImageType}
+                    />
+                )}
             </DialogContent>
         </Dialog>
     );
