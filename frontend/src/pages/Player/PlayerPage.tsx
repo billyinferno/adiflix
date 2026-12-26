@@ -243,8 +243,6 @@ const PlayerPage = () => {
     const streamResult = useMemo(() => {
         if (!itemId || !playbackInfo) return null;
 
-        console.log(playbackInfo);
-
         return getPlaybackStreamUrl(itemId, playbackInfo.playMethod, {
             playSessionId: playbackInfo.playSessionId,
             audioStreamIndex: audioTrackIndex,

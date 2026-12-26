@@ -302,6 +302,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                         />
                     ) : (
                         <EpisodesDisplay
+                            seasonId={firstSeasonId || ''}
                             itemId=""
                             title={
                                 <div className="flex flex-wrap items-center gap-4">

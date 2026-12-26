@@ -223,6 +223,7 @@ const EpisodesRow = memo(
 EpisodesRow.displayName = 'EpisodesRow';
 
 const EpisodesDisplay = ({
+    seasonId,
     itemId,
     title,
     episodes,
@@ -230,6 +231,7 @@ const EpisodesDisplay = ({
     episodesError,
     episodeDisplay,
 }: {
+    seasonId: string;
     itemId: string;
     title?: React.ReactNode;
     episodes?: BaseItemDto[];
@@ -275,12 +277,13 @@ const EpisodesDisplay = ({
         }
     }
     else {
+        const filteredEpisodes = episodes?.filter((episode) => episode.SeasonId === seasonId);
         if (episodeDisplay === 'grid')
             return (
                 <EpisodesGrid
                     itemId={itemId}
                     title={title}
-                    episodes={episodes}
+                    episodes={filteredEpisodes}
                 />
             );
         else
@@ -288,7 +291,7 @@ const EpisodesDisplay = ({
                 <EpisodesRow
                     itemId={itemId}
                     title={title}
-                    episodes={episodes}
+                    episodes={filteredEpisodes}
                 />
             );
     }

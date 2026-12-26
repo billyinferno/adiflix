@@ -211,6 +211,7 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
 
                 <div className="flex flex-col gap-4">
                     <EpisodesDisplay
+                        seasonId={effectiveSelectedSeason || ''}
                         itemId=''
                         title={
                             <div className="flex flex-wrap items-center gap-4">
