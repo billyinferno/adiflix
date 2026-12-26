@@ -259,9 +259,6 @@ const VideoPlayer = ({
 
         player.pause();
         player.src(srcType ? { src, type: srcType } : src);
-        const techName = player.tech({ IWillNotUseThisInPlugins: true })?.name_;
-        const currentSrc = player.currentSource();
-        console.log({ techName, currentSrc });
 
         if (seekTo !== null) {
             const target = seekTo;

@@ -102,7 +102,6 @@ function ProgressBar({
         if (!duration) return;
 
         if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-            console.log("AAAA");
             e.preventDefault();
             const delta = e.key === 'ArrowRight' ? stepSeconds : -stepSeconds;
             const currentSeconds = (progressPercentage / 100) * duration;
