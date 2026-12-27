@@ -23,7 +23,6 @@ import {
     Download,
     Heart,
     Image,
-    ListMinus,
     PencilLine,
     Play,
     RotateCcw,
@@ -39,23 +38,16 @@ import { DOWNLOADABLE_ITEM_TYPES } from '../utils/downloadableItems';
 import { PLAY_STATE_ITEM_TYPES } from '../utils/playStateItems';
 import { getDownloadurl } from '@pelagica/core';
 import { isIdentifiable } from '../utils/identifiableTypes';
-import { useRemoveFromPlaylist } from '@pelagica/core';
-import { PlaylistToggleSubMenu } from './PlaylistToggleSubMenu';
-import { NewPlaylistDialog } from './NewPlaylistDialog';
-import { getPlaylistMediaType } from '../utils/playlistMediaType';
 
 interface GeneralItemContextMenuProps {
     item: BaseItemDto;
     playLink?: string;
-    /** Playlist containing `item`; enables "Remove from playlist" (uses `item.PlaylistItemId`). */
-    playlistId?: string;
     children: ReactNode;
 }
 
 const GeneralItemContextMenu = ({
     item,
     playLink,
-    playlistId,
     children,
 }: GeneralItemContextMenuProps) => {
     const { t } = useTranslation('item');
@@ -63,28 +55,45 @@ const GeneralItemContextMenu = ({
     const { data: currentUser } = useCurrentUser();
     const { openDialog } = useAdminItemDialogs();
 
-    const { isFavorite, toggleFavorite, isLoading: isFavoriteLoading } = useFavorite(item.Id);
-    const showFavoriteToggle = item.Type && config?.itemPage?.favoriteButton?.includes(item.Type);
+    const [contextMenuOpen, setContextMenuOpen] = useState(false);
+    const showFavoriteToggle = Boolean(item.Type && config?.itemPage?.favoriteButton?.includes(item.Type));
+    
+    const {
+        isFavorite: queriedFavorite,
+        toggleFavorite,
+        isLoading: isFavoriteLoading,
+    } = useFavorite(contextMenuOpen && showFavoriteToggle ? item.Id : undefined);
+    
+    const isFavorite = contextMenuOpen
+        ? queriedFavorite
+        : Boolean(item.UserData?.IsFavorite);
 
-    const { isLiked, toggleLike, isLoading } = useLike(item.Id);
-    const showWatchlistToggle =
+    const showWatchlistToggle = Boolean(
         item.Type &&
-        WATCHLISTABLE_ITEM_TYPES.includes(item.Type) &&
-        config?.itemPage?.showWatchlistButton;
+            WATCHLISTABLE_ITEM_TYPES.includes(item.Type) &&
+            config?.itemPage?.showWatchlistButton
+    );
+
+    const {
+        isLiked: queriedLiked,
+        toggleLike,
+        isLoading: isLikeLoading,
+    } = useLike(contextMenuOpen && showWatchlistToggle ? item.Id : undefined);
+    const isLiked = contextMenuOpen ? queriedLiked : Boolean(item.UserData?.Likes);
 
     const userId = getUserId() ?? undefined;
     const showPlayStateToggle =
         Boolean(item.Id && userId) &&
         Boolean(item.Type && PLAY_STATE_ITEM_TYPES.includes(item.Type));
     const { data: playState, isLoading: isPlayStateLoading } = useItemPlayState(
-        showPlayStateToggle ? item.Id : undefined,
+        contextMenuOpen && showPlayStateToggle ? item.Id : undefined,
         userId
     );
     const isPlayed = playState?.played ?? item.UserData?.Played ?? false;
     const markItemPlayed = useMarkItemPlayed();
     const markItemUnplayed = useMarkItemUnplayed();
     const isPlayStatePending =
-        isPlayStateLoading || markItemPlayed.isPending || markItemUnplayed.isPending;
+        (contextMenuOpen && isPlayStateLoading) || markItemPlayed.isPending || markItemUnplayed.isPending;
 
     const togglePlayState = () => {
         if (!item.Id || !userId) return;
@@ -100,31 +109,13 @@ const GeneralItemContextMenu = ({
         DOWNLOADABLE_ITEM_TYPES.includes(item.Type) &&
         config?.itemPage?.showDownloadButton;
 
-    const [contextMenuOpen, setContextMenuOpen] = useState(false);
-    const [playlistDialogOpen, setPlaylistDialogOpen] = useState(false);
-    const removeFromPlaylist = useRemoveFromPlaylist();
-    const canAddToPlaylist = Boolean(item.Id) && getPlaylistMediaType(item) === 'Video';
-    const playlistEntryId = playlistId ? item.PlaylistItemId : undefined;
-
-    const handleCreatePlaylist = () => {
-        setContextMenuOpen(false);
-        setPlaylistDialogOpen(true);
-    };
-
-    const handleRemoveFromPlaylist = () => {
-        if (!playlistId || !playlistEntryId) return;
-        removeFromPlaylist.mutate({ playlistId, entryIds: [playlistEntryId] });
-    };
-
     const isAdmin = currentUser?.Policy?.IsAdministrator ?? false;
     const hasItemsAbove =
         Boolean(playLink) ||
         Boolean(showFavoriteToggle) ||
         Boolean(showWatchlistToggle) ||
         showPlayStateToggle ||
-        Boolean(showDownloadButton) ||
-        canAddToPlaylist ||
-        Boolean(playlistEntryId);
+        Boolean(showDownloadButton);
 
     const hasAnyItems =
         hasItemsAbove || Boolean(isAdmin && item.Type && isIdentifiable(item.Type)) || isAdmin;
@@ -149,14 +140,17 @@ const GeneralItemContextMenu = ({
                     {showFavoriteToggle && (
                         <ContextMenuItem
                             onClick={() => toggleFavorite(!isFavorite)}
-                            disabled={isFavoriteLoading}
+                            disabled={contextMenuOpen && isFavoriteLoading}
                         >
                             <Heart fill={isFavorite ? 'currentColor' : 'none'} />
                             {isFavorite ? t('unfavorite') : t('favorite')}
                         </ContextMenuItem>
                     )}
                     {showWatchlistToggle && (
-                        <ContextMenuItem onClick={() => toggleLike(!isLiked)} disabled={isLoading}>
+                        <ContextMenuItem
+                            onClick={() => toggleLike(!isLiked)}
+                            disabled={contextMenuOpen && isLikeLoading}
+                        >
                             <Bookmark fill={isLiked ? 'currentColor' : 'none'} />
                             {isLiked ? t('remove_from_watchlist') : t('add_to_watchlist')}
                         </ContextMenuItem>
@@ -177,23 +171,6 @@ const GeneralItemContextMenu = ({
                                 <Download />
                                 {t('download')}
                             </a>
-                        </ContextMenuItem>
-                    )}
-                    {canAddToPlaylist && (
-                        <PlaylistToggleSubMenu
-                            item={item}
-                            mediaType="Video"
-                            onCreatePlaylist={handleCreatePlaylist}
-                        />
-                    )}
-                    {playlistEntryId && (
-                        <ContextMenuItem
-                            variant="destructive"
-                            disabled={removeFromPlaylist.isPending}
-                            onSelect={handleRemoveFromPlaylist}
-                        >
-                            <ListMinus />
-                            {t('remove_from_playlist', 'Remove from Playlist')}
                         </ContextMenuItem>
                     )}
                     {isAdmin && (
@@ -225,15 +202,6 @@ const GeneralItemContextMenu = ({
                     )}
                 </ContextMenuContent>
             </ContextMenu>
-
-            {canAddToPlaylist && (
-                <NewPlaylistDialog
-                    open={playlistDialogOpen}
-                    onOpenChange={setPlaylistDialogOpen}
-                    itemIds={[item.Id!]}
-                    mediaType="Video"
-                />
-            )}
         </>
     );
 };
