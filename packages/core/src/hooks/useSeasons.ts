@@ -1,10 +1,12 @@
 import { getApi } from '../api/getApi';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getLibraryApi } from '@jellyfin/sdk/lib/utils/api/library-api';
 import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import { getRetryConfig } from '../utils/authErrorHandler';
 
 export function useSeasons(seriesId: string | null | undefined) {
+    const queryClient = useQueryClient();
+    
     return useQuery<BaseItemDto[]>({
         queryKey: ['seasons', seriesId],
         queryFn: async (): Promise<BaseItemDto[]> => {
@@ -20,9 +22,19 @@ export function useSeasons(seriesId: string | null | undefined) {
                     'ChildCount',
                 ],
             });
-            return response.data.Items || [];
+            const items = response.data.Items || [];
+
+            for (const season of items) {
+                if (season.Id) {
+                    queryClient.setQueryData(['userLibraryItem', season.Id], season);
+                }
+            }
+
+            return items;
         },
         enabled: !!seriesId,
+        staleTime: 5 * 60 * 1000,
+        refetchOnWindowFocus: false,
         ...getRetryConfig(),
     });
 }
