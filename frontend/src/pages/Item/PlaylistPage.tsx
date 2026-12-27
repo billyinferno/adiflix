@@ -169,7 +169,6 @@ const PlaylistPage = ({ item, config }: PlaylistPageProps) => {
                                             detail={getPlaylistEntryDetail(row.entry)}
                                             backUrl={backUrl}
                                             playable={isPlayableEntry(row.entry)}
-                                            playlistId={item.Id}
                                         />
                                     </SortablePlaylistRow>
                                 ))}

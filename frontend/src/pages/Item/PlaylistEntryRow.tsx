@@ -15,11 +15,10 @@ interface PlaylistEntryRowProps {
     detail?: string;
     backUrl: string;
     playable: boolean;
-    playlistId?: string;
 }
 
 const PlaylistEntryRow = memo(
-    ({ entry, index, detail, backUrl, playable, playlistId }: PlaylistEntryRowProps) => {
+    ({ entry, index, detail, backUrl, playable }: PlaylistEntryRowProps) => {
         const { t } = useTranslation('item');
         const navigate = useNavigate();
         const [imageIndex, setImageIndex] = useState(0);
@@ -33,7 +32,7 @@ const PlaylistEntryRow = memo(
         const playLink = playable ? buildPlayerUrl(entry.Id!, backUrl) : undefined;
 
         return (
-            <GeneralItemContextMenu item={entry} playLink={playLink} playlistId={playlistId}>
+            <GeneralItemContextMenu item={entry} playLink={playLink}>
                 <Link
                     to={getItemUrl(entry.Type, entry.Id, entry.MediaType)}
                     className="group flex items-center gap-3 sm:gap-4 rounded-lg p-2 pl-8 -mx-2 sm:pl-2 sm:-ml-7 hover:bg-white/5 transition-colors"
