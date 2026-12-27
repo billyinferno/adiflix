@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getImageApi } from '@jellyfin/sdk/lib/utils/api';
 import type { ImageType } from '@jellyfin/sdk/lib/generated-client/models';
 import { fileToBase64 } from '../../utils/fileToBase64';
+import { invalidateItemImageQueries } from './useInvalidateItemImageQueries';
 
 export interface UploadItemImageParams {
     itemId: string;
@@ -35,7 +36,7 @@ export function useUploadItemImage() {
             );
         },
         onSuccess: (_, { itemId, onSuccess }) => {
-            queryClient.invalidateQueries({ queryKey: ['itemImages', itemId] });
+            invalidateItemImageQueries(queryClient, itemId);
             if (onSuccess) onSuccess();
         },
     });

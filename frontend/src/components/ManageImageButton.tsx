@@ -1,12 +1,12 @@
 import { useCurrentUser } from '@pelagica/core';
-import { useItemImages, type ItemImage } from '@pelagica/core';
+import { useItemImages, useUpdateItemImageIndex, type ItemImage } from '@pelagica/core';
 import { useDeleteItemImage } from '@pelagica/core';
 import { useSearchRemoteImages } from '@pelagica/core';
 import { useDownloadRemoteImage } from '@pelagica/core';
 import { useState, useEffect, useRef } from 'react';
 import { Dialog, DialogContent, DialogFooter, DialogTrigger } from './ui/dialog';
 import { Button } from './ui/button';
-import { ArrowLeft, Image, Loader2, PackageOpen, Search, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Image, Loader2, PackageOpen, Search, Star, Trash2, Upload } from 'lucide-react';
 import { BaseItemKind, type BaseItemDto, type ImageType } from '@jellyfin/sdk/lib/generated-client/models';
 import { getItemImageUrl } from '@pelagica/core';
 import { Card, CardContent } from './ui/card';
@@ -87,16 +87,23 @@ const imageTypes: ImageType[] = [
     'Screenshot',
 ];
 
+const FIND_IMAGE_GRID_COLS: Record<number, string> = {
+    1: 'grid-cols-1',
+    2: 'grid-cols-1 sm:grid-cols-2',
+    3: 'grid-cols-2 sm:grid-cols-3',
+    4: 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4',
+};
+
 const imageTypeColumns: Record<ImageType, number> = {
-    Primary: 3,
-    Backdrop: 2,
-    Logo: 2,
-    Thumb: 2,
-    Banner: 2,
-    Art: 2,
-    Disc: 3,
-    Box: 2,
-    Screenshot: 2,
+    Primary: 4,
+    Backdrop: 3,
+    Logo: 3,
+    Thumb: 3,
+    Banner: 3,
+    Art: 3,
+    Disc: 4,
+    Box: 3,
+    Screenshot: 3,
     BoxRear: 0,
     Menu: 0,
     Chapter: 0,
@@ -214,18 +221,23 @@ const LazyImage = ({
 
 const FindImageResultsSkeleton = ({
     imageType,
+    itemType,
     columnCount,
 }: {
     imageType: ImageType;
+    itemType?: BaseItemDto['Type'];
     columnCount: number;
 }) => {
-    const skeletonConfig = findImageSkeletonConfig[imageType] || findImageSkeletonConfig.Primary;
+    const skeletonConfig = imageType === 'Primary' && itemType === BaseItemKind.Episode
+        ? findImageSkeletonConfig.Backdrop
+        : findImageSkeletonConfig[imageType] || findImageSkeletonConfig.Primary;
+    const gridColsClass = FIND_IMAGE_GRID_COLS[columnCount] ?? 'grid-cols-2 sm:grid-cols-3';
 
     return (
         <div className="space-y-2">
             <div className="h-5 w-36 rounded bg-accent animate-pulse" />
             <div
-                className={`grid grid-cols-${columnCount} gap-4 sm:max-h-[55vh] xl:max-h-[60vh] overflow-y-auto no-scrollbar`}
+                className={`grid ${gridColsClass} gap-4 sm:max-h-[55vh] xl:max-h-[60vh] overflow-y-auto no-scrollbar`}
             >
                 {Array.from({ length: 6 }).map((_, index) => (
                     <Card key={`find-image-skeleton-${index}`} className="p-0 overflow-hidden">
@@ -251,6 +263,38 @@ const FindImageResultsSkeleton = ({
     );
 };
 
+const getMainImagePreviewConfig = (
+    image: ItemImage,
+    itemType?: BaseItemDto['Type']
+) => {
+    const width = image.size?.width;
+    const height = image.size?.height;
+
+    if (image.type === 'Primary') {
+        const hasDimensions = Boolean(width && height);
+        const ratio = hasDimensions ? width! / height! : undefined;
+        const isLandscape =
+            ratio !== undefined
+                ? ratio >= 1.25
+                : itemType === BaseItemKind.Episode;
+
+        if (isLandscape) {
+            return {
+                frameClassName: 'w-full aspect-video max-w-[320px]',
+                imgClassName: 'h-full w-full object-cover',
+                cardSpanClassName: 'sm:col-span-2 lg:col-span-2',
+            };
+        }
+    }
+
+    return (
+        mainImagePreviewConfig[image.type] ?? {
+            frameClassName: 'w-[181px] h-[181px] max-w-full',
+            imgClassName: 'h-full w-full object-contain',
+        }
+    );
+};
+
 const MainPage = ({
     item,
     switchToPage,
@@ -265,11 +309,25 @@ const MainPage = ({
     const { t } = useTranslation('item');
     const { data: images, isLoading, error } = useItemImages(item.Id!);
     const { deleteImage, isDeleting } = useDeleteItemImage();
+    const { updateImageIndex, isUpdatingImageIndex } = useUpdateItemImageIndex();
     const filteredImages = images?.filter((image) => image.type === selectedImageType) ?? [];
     const imageCounts = (images ?? []).reduce<Partial<Record<ImageType, number>>>((acc, img) => {
         acc[img.type] = (acc[img.type] ?? 0) + 1;
         return acc;
     }, {});
+
+    const handleSetPrimaryBackdrop = (image: ItemImage) => {
+        if (!item.Id || image.type !== 'Backdrop' || filteredImages.length === 0 || image.index === 0) {
+            return;
+        }
+
+        updateImageIndex({
+            itemId: item.Id,
+            imageType: 'Backdrop',
+            index: image.index,
+            newIndex: 0,
+        });
+    };
 
     return (
         <>
@@ -344,10 +402,10 @@ const MainPage = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                     {filteredImages.map((image: ItemImage) => {
-                        const preview = mainImagePreviewConfig[image.type] ?? {
-                            frameClassName: 'w-[181px] h-[181px] max-w-full',
-                            imgClassName: 'h-full w-full object-contain',
-                        };
+                        const isBackdrop = image.type === 'Backdrop';
+                        const hasMultipleBackdrops = isBackdrop && filteredImages.length > 1;
+                        const isPrimaryBackdrop = isBackdrop && image.index === 0;
+                        const preview = getMainImagePreviewConfig(image, item.Type);
 
                         return (
                             <Card
@@ -376,12 +434,35 @@ const MainPage = ({
                                             {image.size?.width} x {image.size?.height}
                                         </p>
                                     </div>
+                                    {hasMultipleBackdrops && isPrimaryBackdrop && (
+                                        <span className="absolute top-2 left-2 h-7 inline-flex items-center gap-1.5 rounded-md bg-adiflix px-2.5 text-xs font-medium text-white shadow-xs">
+                                            <Star className="h-3.5 w-3.5 fill-current" />
+                                            Primary
+                                        </span>
+                                    )}
+                                    {hasMultipleBackdrops && !isPrimaryBackdrop && (
+                                        <Button
+                                            type="button"
+                                            variant="secondary"
+                                            size="sm"
+                                            className="absolute top-2 left-2 h-7 px-2 text-xs hover:bg-secondary"
+                                            disabled={isDeleting || isUpdatingImageIndex}
+                                            onClick={() => handleSetPrimaryBackdrop(image)}
+                                        >
+                                            {isUpdatingImageIndex ? (
+                                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                            ) : (
+                                                <Star className="h-3.5 w-3.5" />
+                                            )}
+                                            Set Primary
+                                        </Button>
+                                    )}
                                     <Button
                                         variant="secondary"
                                         size="icon-sm"
                                         className="absolute top-2 right-2 hover:bg-secondary"
                                         title={t('delete_image')}
-                                        disabled={isDeleting}
+                                        disabled={isDeleting || isUpdatingImageIndex}
                                         onClick={() =>
                                             deleteImage({
                                                 itemId: item.Id!,
@@ -412,6 +493,16 @@ const MainPage = ({
     );
 };
 
+const getFindImageColumnCount = (
+    imageType: ImageType,
+    itemType?: BaseItemDto['Type']
+) => {
+    if (imageType === 'Primary' && itemType === BaseItemKind.Episode) {
+        return imageTypeColumns.Backdrop; // 2 columns for 16:9 episode thumbnails
+    }
+    return imageTypeColumns[imageType] || 4;
+};
+
 const FindImagePage = ({
     item,
     switchToPage,
@@ -425,7 +516,7 @@ const FindImagePage = ({
     const [selectedImageType, setSelectedImageType] = useState<ImageType>(initialImageType);
     const [includeAllLanguages, setIncludeAllLanguages] = useState(false);
     const [includeSeries, setIncludeSeries] = useState(false);
-    const [columnCount, setColumnCount] = useState(imageTypeColumns[initialImageType] || 3);
+    const [columnCount, setColumnCount] = useState(getFindImageColumnCount(initialImageType, item.Type));
     const [downloadingIndex, setDownloadingIndex] = useState<number | null>(null);
     const [scrollContainer, setScrollContainer] = useState<HTMLDivElement | null>(null);
     const { searchImages, isSearching, results } = useSearchRemoteImages();
@@ -437,9 +528,10 @@ const FindImagePage = ({
             imageType,
             includeAllLanguages: allLanguages,
         });
-        setColumnCount(imageTypeColumns[imageType] || 3);
+        setColumnCount(getFindImageColumnCount(imageType, item.Type));
     };
     const showSeriesButton = (item.Type === BaseItemKind.Season && item.ParentId !== '');
+    const gridColsClass = FIND_IMAGE_GRID_COLS[columnCount] ?? 'grid-cols-2 sm:grid-cols-3';
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -457,7 +549,7 @@ const FindImagePage = ({
             </div>
 
             {isSearching && !results ? (
-                <FindImageResultsSkeleton imageType={selectedImageType} columnCount={columnCount} />
+                <FindImageResultsSkeleton imageType={selectedImageType} itemType={item.Type} columnCount={columnCount} />
             ) : results && results.length > 0 ? (
                 <div className="space-y-2">
                     <h3 className="font-medium">
@@ -465,53 +557,65 @@ const FindImagePage = ({
                     </h3>
                     <div
                         ref={setScrollContainer}
-                        className={`grid grid-cols-${columnCount} gap-4 sm:max-h-[55vh] xl:max-h-[60vh] overflow-y-auto no-scrollbar`}
+                        className={`grid ${gridColsClass} gap-4 sm:max-h-[55vh] xl:max-h-[60vh] overflow-y-auto no-scrollbar`}
                     >
-                        {results.map((image, index) => (
-                            <Card
-                                key={index}
-                                className="p-0 overflow-hidden cursor-pointer hover:opacity-80 transition-opacity relative"
-                                role="button"
-                                onClick={() => {
-                                    setDownloadingIndex(index);
-                                    downloadImage(
-                                        {
-                                            itemId: item.Id!,
-                                            imageType: selectedImageType,
-                                            imageUrl: image.Url!,
-                                        },
-                                        {
-                                            onSettled: () => {
-                                                setDownloadingIndex(null);
-                                                switchToPage('main');
+                        {results.map((image, index) => {
+                            const hasDimensions = Boolean(image.Width && image.Height);
+                            const isLandscapePrimary =
+                                selectedImageType === 'Primary' &&
+                                (hasDimensions
+                                    ? image.Width! / image.Height! >= 1.25
+                                    : item.Type === BaseItemKind.Episode);
+                            const imageFrameClassName = isLandscapePrimary
+                                ? 'aspect-video w-full object-cover'
+                                : 'object-contain w-full my-auto';
+                            
+                            return (
+                                <Card
+                                    key={index}
+                                    className="p-0 overflow-hidden cursor-pointer hover:opacity-80 transition-opacity relative"
+                                    role="button"
+                                    onClick={() => {
+                                        setDownloadingIndex(index);
+                                        downloadImage(
+                                            {
+                                                itemId: item.Id!,
+                                                imageType: selectedImageType,
+                                                imageUrl: image.Url!,
                                             },
-                                        }
-                                    );
-                                }}
-                            >
-                                {downloadingIndex === index && (
-                                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-10">
-                                        <Loader2 className="h-8 w-8 animate-spin text-white" />
-                                    </div>
-                                )}
-                                <CardContent className="p-0 flex flex-col items-center h-full">
-                                    <LazyImage
-                                        src={getTmdbThumbnailUrl(image.Url || '', image.Type)}
-                                        alt={`Result ${index}`}
-                                        className="object-contain w-full my-auto"
-                                        root={scrollContainer}
-                                    />
-                                    <div className="bg-secondary w-full flex flex-col justify-center text-center gap-1 p-1">
-                                        {image.ProviderName && <p>{image.ProviderName}</p>}
-                                        {image.Height && image.Width && (
-                                            <p className="text-sm font-light text-muted-foreground">
-                                                {image.Height} x {image.Width}
-                                            </p>
-                                        )}
-                                    </div>
-                                </CardContent>
-                            </Card>
-                        ))}
+                                            {
+                                                onSettled: () => {
+                                                    setDownloadingIndex(null);
+                                                    switchToPage('main');
+                                                },
+                                            }
+                                        );
+                                    }}
+                                >
+                                    {downloadingIndex === index && (
+                                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-10">
+                                            <Loader2 className="h-8 w-8 animate-spin text-white" />
+                                        </div>
+                                    )}
+                                    <CardContent className="p-0 flex flex-col items-center h-full">
+                                        <LazyImage
+                                            src={getTmdbThumbnailUrl(image.Url || '', image.Type)}
+                                            alt={`Result ${index}`}
+                                            className={imageFrameClassName}
+                                            root={scrollContainer}
+                                        />
+                                        <div className="bg-secondary w-full flex flex-col justify-center text-center gap-1 p-1">
+                                            {image.ProviderName && <p>{image.ProviderName}</p>}
+                                            {image.Height && image.Width && (
+                                                <p className="text-sm font-light text-muted-foreground">
+                                                    {image.Height} x {image.Width}
+                                                </p>
+                                            )}
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            )
+                        })}
                     </div>
                 </div>
             ) : null}

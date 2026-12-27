@@ -238,7 +238,7 @@ const ItemPage = () => {
 
             <Page
                 title={item ? `${item.Name}` : isLoading ? t('loading') : t('item_not_found')}
-                className="flex-1 flex flex-col"
+                className="flex-1 flex flex-col bg-black/40"
                 overlayHeader={isFullPageItem || isLoading || configLoading || collectionsLoading || isLoadingUserConfiguration}
                 pagePadding={!isFullPageItem}
             >

@@ -84,6 +84,7 @@ const MoviePage = ({ item, config, userConfiguration }: MoviePageProps) => {
             showLogo={false}
             topPadding={false}
             hasLocalTrailers={false}
+            itemBackdropTags={item.BackdropImageTags ?? []}
         >
             <div className="pt-24 sm:pt-32 mx-auto w-full flex">
                 {/* Mobile Layout (< lg) */}

@@ -2,6 +2,7 @@ import { getApi } from '../../api/getApi';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getRemoteImageApi } from '@jellyfin/sdk/lib/utils/api';
 import type { ImageType } from '@jellyfin/sdk/lib/generated-client/models';
+import { invalidateItemImageQueries } from './useInvalidateItemImageQueries';
 
 export interface DownloadRemoteImageParams {
     itemId: string;
@@ -25,7 +26,7 @@ export function useDownloadRemoteImage() {
             });
         },
         onSuccess: (_, { itemId }) => {
-            queryClient.invalidateQueries({ queryKey: ['itemImages', itemId] });
+            invalidateItemImageQueries(queryClient, itemId);
         },
     });
 

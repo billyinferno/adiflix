@@ -2,6 +2,7 @@ import { getApi } from '../../api/getApi';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { getImageApi } from '@jellyfin/sdk/lib/utils/api';
 import type { ImageType } from '@jellyfin/sdk/lib/generated-client/models';
+import { invalidateItemImageQueries } from './useInvalidateItemImageQueries';
 
 export function useDeleteItemImage() {
     const queryClient = useQueryClient();
@@ -26,7 +27,7 @@ export function useDeleteItemImage() {
             });
         },
         onSuccess: (_, { itemId }) => {
-            queryClient.invalidateQueries({ queryKey: ['itemImages', itemId] });
+            invalidateItemImageQueries(queryClient, itemId);
         },
     });
 

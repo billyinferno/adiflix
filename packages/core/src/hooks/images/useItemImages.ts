@@ -1,8 +1,9 @@
 import { getApi } from '../../api/getApi';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getImageApi } from '@jellyfin/sdk/lib/utils/api';
 import type { ImageType } from '@jellyfin/sdk/lib/generated-client/models';
 import { getRetryConfig } from '../../utils/authErrorHandler';
+import { invalidateItemImageQueries } from './useInvalidateItemImageQueries';
 
 export interface ItemImage {
     type: ImageType;
@@ -46,4 +47,37 @@ export function useItemImages(itemId: string | null | undefined) {
         enabled: !!itemId,
         ...getRetryConfig(),
     });
+}
+
+export function useUpdateItemImageIndex() {
+    const queryClient = useQueryClient();
+    
+    const { mutate: updateImageIndex, isPending: isUpdatingImageIndex } = useMutation({
+        mutationFn: async ({
+            itemId,
+            imageType,
+            index,
+            newIndex,
+        }: {
+            itemId: string;
+            imageType: ImageType;
+            index: number;
+            newIndex: number;
+        }) => {
+            const api = getApi();
+            const imageApi = getImageApi(api);
+
+            await imageApi.updateItemImageIndex({
+                itemId: itemId,
+                imageType: imageType,
+                imageIndex: index,
+                newIndex: newIndex,
+            });
+        },
+        onSuccess: (_, { itemId }) => {
+            invalidateItemImageQueries(queryClient, itemId);
+        },
+    });
+
+    return { updateImageIndex, isUpdatingImageIndex };
 }

@@ -11,7 +11,7 @@ import type { BaseItemDto } from '@jellyfin/sdk/lib/generated-client/models';
 import {
     Play
 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { buildPlayerUrl } from '@/utils/playerUrl';
 import {
@@ -59,14 +59,41 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
     const hasMultipleSeasons = seasons ? seasons.length > 1 : (item.ChildCount ?? 0) !== 1;
     const showSeasonsView = config.itemPage?.seriesView === 'seasons' && hasMultipleSeasons;
 
+    const orderedSeasons = useMemo(() => {
+        if (!seasons?.length) return [];
+        return [...seasons].sort((a, b) => {
+            const aIdx = a.IndexNumber && a.IndexNumber > 0 ? a.IndexNumber : Number.MAX_SAFE_INTEGER;
+            const bIdx = b.IndexNumber && b.IndexNumber > 0 ? b.IndexNumber : Number.MAX_SAFE_INTEGER;
+            return aIdx - bIdx;
+        });
+    }, [seasons]);
+
     const firstSeasonId =
-        seasons && seasons.length > 0
-            ? seasons.find((s) => s.IndexNumber === 1)?.Id || seasons[0]?.Id
-            : undefined;
+        orderedSeasons.find((s) => s.IndexNumber === 1)?.Id || orderedSeasons[0]?.Id;
+
+    const continueSeasonId = useMemo(() => {
+        if (!hasMultipleSeasons || !orderedSeasons.length) return firstSeasonId;
+
+        const nextUnfinished = orderedSeasons.find(
+            (s) => s.Id && (!s.UserData?.Played || (s.UserData?.UnplayedItemCount ?? 0) > 0)
+        );
+
+        return nextUnfinished?.Id || firstSeasonId;
+    }, [hasMultipleSeasons, orderedSeasons, firstSeasonId]);
     
     const effectiveSelectedSeason = selectedSeason || firstSeasonId || '';
 
     const { data: firstSeasonEpisodes } = useEpisodes(item.Id || null, firstSeasonId);
+    const {
+        data: continueSeasonEpisodes,
+        isLoading: isLoadingContinueEpisodes,
+    } = useEpisodes(
+        item.Id || null,
+        continueSeasonId && continueSeasonId !== firstSeasonId ? continueSeasonId : undefined
+    );
+
+    const activeContinueEpisodes =
+        continueSeasonId === firstSeasonId ? firstSeasonEpisodes : continueSeasonEpisodes;
 
     const shouldFetchSelectedSeasonEpisodes =
         !showSeasonsView &&
@@ -88,13 +115,30 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
         effectiveSelectedSeason === firstSeasonId ? false : isLoadingSelectedSeasonEpisodes;
     const activeSeasonEpisodesError =
         effectiveSelectedSeason === firstSeasonId ? undefined : selectedSeasonEpisodesError;
-    const episodeToContinue =
-        firstSeasonEpisodes?.find(
-            (ep) => !ep.UserData?.Played || (ep.UserData?.PlaybackPositionTicks ?? 0) > 0
-        ) || firstSeasonEpisodes?.[0];
+    const episodeToContinue = useMemo(() => {
+        const pickCandidate = (episodes?: BaseItemDto[]) => {
+            if (!episodes?.length) return undefined;
+            return (
+                episodes.find(
+                    (ep) => !ep.UserData?.Played && (ep.UserData?.PlaybackPositionTicks ?? 0) > 0
+                ) ?? episodes.find((ep) => !ep.UserData?.Played)
+            );
+        };
+
+        return pickCandidate(activeContinueEpisodes) ?? firstSeasonEpisodes?.[0];
+    }, [activeContinueEpisodes, firstSeasonEpisodes]);
     
-    const existingEpisodeIds = new Set(firstSeasonEpisodes?.map((episode) => episode.Id));
-    const filterUpcomingEpisodes = upcomingEpisodes?.filter((episode) => !existingEpisodeIds.has(episode.Id));
+    const existingEpisodeIds = useMemo(() => {
+        const ids = new Set<string>();
+        for (const ep of firstSeasonEpisodes ?? []) {
+            if (ep.Id) ids.add(ep.Id);
+        }
+        for (const ep of continueSeasonEpisodes ?? []) {
+            if (ep.Id) ids.add(ep.Id);
+        }
+        return ids;
+    }, [firstSeasonEpisodes, continueSeasonEpisodes]);
+    const filterUpcomingEpisodes = upcomingEpisodes?.filter((episode) => !existingEpisodeIds.has(episode.Id || ''));
 
     return (
         <BaseMediaPage
@@ -103,6 +147,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
             showLogo={false}
             topPadding={false}
             hasLocalTrailers={false}
+            itemBackdropTags={item.BackdropImageTags ?? []}
         >
             <div className="pt-24 sm:pt-32 mx-auto w-full flex">
                 {/* Mobile Layout (< lg) */}
@@ -239,7 +284,7 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                                         </Link>
                                     </Button>
                                 ) : (
-                                    <Button className="w-fit" disabled>
+                                    <Button className="w-fit" disabled={!isLoadingContinueEpisodes && !firstSeasonEpisodes}>
                                         <Play />
                                         {t('loading')}
                                     </Button>

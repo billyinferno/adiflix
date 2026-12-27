@@ -4,6 +4,7 @@ import { ItemBackdropTrailerControls, ItemBackdropTrailerVideo } from './ItemBac
 
 interface BaseMediaPageProps {
     itemId: string;
+    seasonId?: string;
     name?: string;
     children?: React.ReactNode;
     showLogo?: boolean;
@@ -11,10 +12,12 @@ interface BaseMediaPageProps {
     topPaddingMinHeight?: string;
     logo?: React.ReactNode;
     hasLocalTrailers?: boolean;
+    itemBackdropTags?: string[];
 }
 
 const BaseMediaPage = ({
     itemId,
+    seasonId,
     name,
     children,
     showLogo = true,
@@ -22,6 +25,7 @@ const BaseMediaPage = ({
     topPaddingMinHeight = '45dvh',
     logo,
     hasLocalTrailers = false,
+    itemBackdropTags = [],
 }: BaseMediaPageProps) => {
     const [failedBackdrop, setFailedBackdrop] = useState(false);
     const [failedLogo, setFailedLogo] = useState(false);
@@ -31,9 +35,18 @@ const BaseMediaPage = ({
     const [trailerMuted, setTrailerMuted] = useState(true);
     const [trailerReady, setTrailerReady] = useState(false);
     const [trailerFullscreen, setTrailerFullscreen] = useState(false);
+    const primaryBackdropTag = Array.isArray(itemBackdropTags)
+        ? itemBackdropTags[0]
+        : itemBackdropTags;
+    
+    const usedItemId = (primaryBackdropTag !== undefined ? (seasonId ?? itemId) : itemId);
+    
+    const backdropUrl = usedItemId
+        ? getBackdropUrl(usedItemId, undefined, primaryBackdropTag, 90)
+        : '/default-backdrop.jpg';
 
-    if (itemId !== prevItemId) {
-        setPrevItemId(itemId);
+    if (usedItemId !== prevItemId) {
+        setPrevItemId(usedItemId);
         setIsBgLoaded(false);
         setTrailerReady(false);
     }
@@ -62,18 +75,19 @@ const BaseMediaPage = ({
                 {!failedBackdrop && (
                     <div className="relative w-full h-full">
                         <img
+                            key={`${usedItemId}-${itemBackdropTags}`}
                             className={[
                                 'h-full w-full object-cover object-[82%_20%] sm:object-[75%_22%] md:object-center',
                                 'transition-[filter,opacity] duration-700 ease-out',
                                 isBgLoaded ? 'blur-0 opacity-75 md:opacity-45' : 'blur-lg opacity-0',
                             ].join(' ')}
-                            src={getBackdropUrl(itemId || '')}
+                            src={backdropUrl}
                             alt={name + ' Backdrop'}
                             onLoad={() => setIsBgLoaded(true)}
                             onError={() => setFailedBackdrop(true)}
                         />
                         <ItemBackdropTrailerVideo
-                            itemId={itemId}
+                            itemId={usedItemId}
                             enabled={hasLocalTrailers}
                             videoRef={trailerVideoRef}
                             muted={trailerMuted}
@@ -110,7 +124,7 @@ const BaseMediaPage = ({
                         <>
                             {logo || (
                                 <img
-                                    src={getLogoUrl(itemId || '')}
+                                    src={getLogoUrl(usedItemId || '')}
                                     alt={name + ' Logo'}
                                     className="relative mx-auto px-4 h-32 object-contain"
                                     onError={() => setFailedLogo(true)}
