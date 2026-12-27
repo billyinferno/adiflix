@@ -31,6 +31,7 @@ import {
     Heart,
     Play,
     Star,
+    X,
 } from 'lucide-react';
 import {
     Select,
@@ -89,6 +90,8 @@ const ITEM_GRID_CONFIG: Partial<Record<LibraryType, GridConfig>> = {
     },
 };
 
+const ALPHABET = ['#', ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))];
+
 function getGridConfig(collectionType: LibraryType): GridConfig {
     return ITEM_GRID_CONFIG[collectionType] ?? DEFAULT_GRID_CONFIG;
 }
@@ -118,6 +121,7 @@ const LibraryContent = ({
     onPageChange,
     collectionType,
     filters,
+    startsWith,
 }: {
     libraryId: string;
     sortBy: ItemSortBy;
@@ -126,6 +130,7 @@ const LibraryContent = ({
     collectionType: LibraryType;
     onPageChange: (p: number) => void;
     filters: ItemFilter;
+    startsWith?: string;
 }) => {
     const { t } = useTranslation(['library', 'common']);
     const [pageSize, setPageSize] = useState(
@@ -151,6 +156,7 @@ const LibraryContent = ({
         sortBy: [sortBy],
         sortOrder,
         filters: (filters as string) !== 'undefined' ? [filters] : [],
+        startsWith: startsWith,
     });
 
     const posterUrls = useMemo(() => {
@@ -248,6 +254,7 @@ const LibraryPage = () => {
     const [searchParams, setSearchParams] = useSearchParams();
 
     const libraryIdFromUrl = searchParams.get('library') || '';
+    const startsWith = searchParams.get('startsWith') || '';
 
     const libraryItems = useMemo(() => {
         return (
@@ -279,6 +286,17 @@ const LibraryPage = () => {
         }
         setSearchParams(next, { replace: true });
     };
+
+    const deleteUpdateParams = (deletes: string[], updates: Record<string, string>) => {
+        const next = new URLSearchParams(searchParams);
+        for (const key of deletes) {
+            next.delete(key);
+        }
+        for (const [key, value] of Object.entries(updates)) {
+            next.set(key, value);
+        }
+        setSearchParams(next, { replace: true });
+    }
 
     const handleLibraryChange = (libraryId: string) => {
         updateParams({
@@ -315,14 +333,72 @@ const LibraryPage = () => {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
+    const handleStartsWithChange = (letter: string) => {
+        if (!letter || startsWith === letter) {
+            deleteUpdateParams(
+                ['startsWith', 'sortBy', 'sortOrder', 'filters'],
+                {
+                    page: '0',
+                },
+            );
+        } else {
+            updateParams({
+                startsWith: letter,
+                sortBy: 'Name',
+                sortOrder: 'Ascending',
+                page: '0',
+            });
+        }
+    };
+
     return (
         <Page title={t('title')} requiresAuth className="flex-1">
             <Tabs value={activeLibraryId} onValueChange={handleLibraryChange} className="w-full">
                 <div className="flex flex-col sm:items-center sm:justify-between sm:flex-row gap-2">
-                    <div className="max-w-full overflow-auto hidden sm:flex">{/* just to fill the space */}</div>
-                    <ButtonGroup>
+                    <div className="flex items-center gap-2 w-full sm:w-auto min-w-0 flex-1">
+                        <div className="w-full h-8 overflow-x-auto no-scrollbar rounded-md bg-muted/40 border border-border/60 p-0.5 flex items-center">
+                            <div className="flex items-center gap-0.5 min-w-max h-full">
+                                {ALPHABET.map((letter) => {
+                                    const isActive = startsWith === letter;
+                                    return (
+                                        <button
+                                            key={letter}
+                                            type="button"
+                                            onClick={() => handleStartsWithChange(letter)}
+                                            aria-pressed={isActive}
+                                            aria-label={letter === '#' ? 'Filter by numbers and symbols' : `Filter by ${letter}`}
+                                            className={`h-full min-w-7 px-1.5 inline-flex items-center justify-center rounded-sm text-xs font-semibold shrink-0 transition-colors select-none ${
+                                                isActive
+                                                    ? 'bg-adiflix text-white shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                                            }`}
+                                        >
+                                            {letter}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {startsWith && (
+                            <button
+                                type="button"
+                                onClick={() => handleStartsWithChange('')}
+                                aria-label="Clear letter filter"
+                                className="h-8 px-2.5 inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 text-xs font-medium text-foreground hover:bg-adiflix/15 hover:border-adiflix/50 shrink-0 transition-colors"
+                            >
+                                <X className="h-3.5 w-3.5 text-adiflix" />
+                                <span>{startsWith}</span>
+                            </button>
+                        )}
+                    </div>
+                    <ButtonGroup className="w-full sm:w-auto flex">
                         <Select onValueChange={handleSortByChange} value={sortBy}>
-                            <SelectTrigger size="sm">
+                            <SelectTrigger
+                                size="sm"
+                                aria-label="Sort by"
+                                className="flex-1 min-w-0 sm:flex-none whitespace-nowrap"
+                            >
                                 <SelectValue placeholder="Sort" />
                             </SelectTrigger>
                             <SelectContent>
@@ -356,7 +432,11 @@ const LibraryPage = () => {
                         </Select>
 
                         <Select onValueChange={handleSortOrderChange} value={sortOrder}>
-                            <SelectTrigger size="sm">
+                            <SelectTrigger
+                                size="sm"
+                                aria-label="Sort order"
+                                className="w-9 sm:w-auto px-2 sm:px-3 shrink-0 [&_[data-slot=select-value]>span]:hidden sm:[&_[data-slot=select-value]>span]:inline [&>svg:last-child]:hidden sm:[&>svg:last-child]:block"
+                            >
                                 <SelectValue placeholder="Order" />
                             </SelectTrigger>
                             <SelectContent>
@@ -372,7 +452,11 @@ const LibraryPage = () => {
                         </Select>
 
                         <Select onValueChange={handleFiltersChange} value={filters}>
-                            <SelectTrigger size="sm">
+                            <SelectTrigger
+                                size="sm"
+                                aria-label="Filter items"
+                                className="w-9 sm:w-auto px-2 sm:px-3 shrink-0 [&_[data-slot=select-value]>span]:hidden sm:[&_[data-slot=select-value]>span]:inline [&>svg:last-child]:hidden sm:[&>svg:last-child]:block"
+                            >
                                 <SelectValue placeholder="Filters" />
                             </SelectTrigger>
                             <SelectContent>
@@ -415,6 +499,7 @@ const LibraryPage = () => {
                                 onPageChange={handlePageChange}
                                 collectionType={getLibraryType(library)!}
                                 filters={filters}
+                                startsWith={startsWith}
                             />
                         </TabsContent>
                     );

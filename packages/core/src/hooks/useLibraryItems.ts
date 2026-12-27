@@ -19,6 +19,7 @@ export type UseLibraryItemsOptions = {
     includeItemTypes?: BaseItemKind[];
     recursive?: boolean;
     filters?: ItemFilter[];
+    startsWith?:  string;
 };
 
 export interface LibraryItemsResponse {
@@ -41,10 +42,36 @@ export function useLibraryItems(
             options?.includeItemTypes,
             options?.recursive,
             options?.filters,
+            options?.startsWith,
         ],
         queryFn: async (): Promise<LibraryItemsResponse> => {
             const api = getApi();
             const itemsApi = getLibraryApi(api);
+            const startsWithLetter =
+                (
+                    (options?.startsWith !== undefined) ?
+                        (
+                            (options?.startsWith === "#") ?
+                                undefined
+                            :
+                                options?.startsWith
+                        ) 
+                    :
+                        undefined
+                );
+            const nameLessLetter =
+                (
+                    (options?.startsWith !== undefined) ?
+                        (
+                            (options?.startsWith === "#") ?
+                                "A"
+                            :
+                                undefined
+                        ) 
+                    :
+                        undefined
+                );
+            
             const response = await itemsApi.getItems({
                 parentId: libraryId!,
                 sortBy: options?.sortBy || ['SortName'],
@@ -57,6 +84,8 @@ export function useLibraryItems(
                 fields: ['PrimaryImageAspectRatio'],
                 userId: getUserId() || undefined,
                 filters: options?.filters ?? [],
+                nameStartsWith: startsWithLetter,
+                nameLessThan: nameLessLetter,
             });
             return {
                 items: response.data.Items || [],
