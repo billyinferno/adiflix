@@ -148,15 +148,32 @@ const PlayerPage = () => {
     const resolvedSubtitleTrackIndex = useMemo(() => {
         if (!item || !userConfiguration) return null;
 
-        const lastSubtitle = getLastSubtitleLanguage(item.Id!);
-        if (lastSubtitle !== null) return lastSubtitle;
-
-        const preferred = userConfiguration.SubtitleLanguagePreference;
-        if (!preferred) return null;
-
         const subtitleStreams = item.MediaStreams?.filter((s) => s.Type === 'Subtitle') ?? [];
-        const match = subtitleStreams.find((s) => s.Language === preferred);
-        return match?.Index ?? null;
+        if (subtitleStreams.length === 0) return null;
+
+        const lastSubtitle = getLastSubtitleLanguage(item.Id!);
+        if (lastSubtitle !== null && subtitleStreams.some((s) => s.Index === lastSubtitle)) {
+            return lastSubtitle;
+        }
+
+        const preferred = userConfiguration.SubtitleLanguagePreference?.toLowerCase();
+        if (preferred) {
+            const preferredMatch = subtitleStreams.find(
+                (s) => s.Language?.toLowerCase() === preferred
+            );
+            if (preferredMatch?.Index != null) return preferredMatch.Index;
+        }
+
+        const englishMatch = subtitleStreams.find((s) => {
+            const lang = s.Language?.toLowerCase();
+            return lang === 'eng' || lang === 'en';
+        });
+        if (englishMatch?.Index != null) return englishMatch.Index;
+
+        const defaultMatch = subtitleStreams.find((s) => s.IsDefault);
+        if (defaultMatch?.Index != null) return defaultMatch.Index;
+
+        return null;
     }, [item, userConfiguration]);
 
     const [audioOverride, setAudioOverride] = useState<{
