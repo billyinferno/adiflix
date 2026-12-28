@@ -142,6 +142,9 @@ const SeasonPage = ({ item, config }: SeasonPageProps) => {
                                 {item.Name}
                             </h1>
                         )}
+                        {item.OriginalTitle && item.Name && (item.OriginalTitle !== item.Name) && (
+                            <h2 className="tracking-tight text-wrap balance">{item.OriginalTitle}</h2>
+                        )}
 
                         <DetailBadges item={item} appConfig={config} />
 

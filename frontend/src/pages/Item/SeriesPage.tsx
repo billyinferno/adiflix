@@ -167,6 +167,11 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                             </h1>
                         )}
                     </div>
+                    {item.OriginalTitle && item.Name && (item.OriginalTitle !== item.Name) && (
+                        <div className="flex flex-1 items-center">
+                            <h2 className="tracking-tight text-wrap balance">{item.OriginalTitle}</h2>
+                        </div>
+                    )}
                     <div className="w-full">
                         <DetailBadges item={item} appConfig={config} />
                     </div>
@@ -254,6 +259,11 @@ const SeriesPage = ({ item, config }: SeriesPageProps) => {
                                 </h1>
                             )}
                         </div>
+                        {item.OriginalTitle && item.Name && (item.OriginalTitle !== item.Name) && (
+                            <div className="flex flex-1 items-center">
+                                <h2 className="tracking-tight text-wrap balance">{item.OriginalTitle}</h2>
+                            </div>
+                        )}
 
                         {/* Lower stack anchored toward the bottom */}
                         <div className="flex flex-col gap-3">

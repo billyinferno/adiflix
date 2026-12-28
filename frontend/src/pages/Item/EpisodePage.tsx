@@ -192,6 +192,11 @@ const EpisodePage = ({ item, config, userConfiguration }: EpisodePageProps) => {
                         <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold tracking-tight -mt-2 text-wrap balance">
                             {item.Name}
                         </h1>
+                        {item.OriginalTitle && item.Name && (item.OriginalTitle !== item.Name) && (
+                            <div className="flex flex-1 items-center">
+                                <h2 className="tracking-tight text-wrap balance">{item.OriginalTitle}</h2>
+                            </div>
+                        )}
 
                         <DetailBadges item={item} appConfig={config} />
 
