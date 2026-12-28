@@ -107,7 +107,10 @@ const PersonPageContent = ({ item, t }: PersonPageProps) => {
         <div className="relative h-full w-full">
             <div className="bg-background/30 backdrop-blur-md p-4 sm:p-8 rounded-md w-full flex flex-col gap-8">
                 <div className="flex flex-col md:flex-row gap-6 max-w-7xl">
-                    <div className="relative w-60 min-w-60 h-90 sm:w-72 sm:min-w-72 sm:h-108 hidden sm:block">
+                    <div className={[
+                            'relative w-60 min-w-60 h-90 sm:w-72 sm:min-w-72 sm:h-108 rounded-md overflow-hidden',
+                            (gotPrimaryImage && !primaryImageError) ? 'block' : 'hidden sm:block',
+                        ].join(' ')}>
                         {gotPrimaryImage && !primaryImageError ? (
                             <>
                                 <img
