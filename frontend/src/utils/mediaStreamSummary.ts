@@ -388,27 +388,36 @@ export function getStreamSummaries({ item }: { item: BaseItemDto }): MediaStream
     const subtitleTracks: StreamTrackInfo[] = [];
     let subtitleIndex = 0;
 
+    const rawContainer = item.Container?.split(',')[0]?.trim().toLowerCase();
+    const pathExt = item.Path?.split('.').pop()?.trim().toLowerCase();
+    const extension = (rawContainer || (pathExt && pathExt.length <= 5 ? pathExt : undefined))?.toUpperCase();
+
     streams.forEach((stream, arrayIdx) => {
         if (stream.Type === MediaStreamType.Video) {
-            if (stream.DisplayTitle) {
-                video.push(stream.DisplayTitle);
-            }
-            else {
-                const codec = stream.Codec?.toUpperCase();
-                const res = stream.Height
-                    ? stream.Height >= 2160
-                        ? '4K'
-                        : stream.Height >= 1080
-                          ? '1080p'
-                          : `${stream.Height}p`
+            const codec = stream.Codec?.toUpperCase();
+            const res = stream.Height
+                ? stream.Height >= 2160
+                    ? '4K'
+                    : stream.Height >= 1080
+                      ? '1080p'
+                      : `${stream.Height}p`
+                : undefined;
+            const range =
+                stream.VideoRangeType && stream.VideoRangeType !== 'SDR'
+                    ? stream.VideoRangeType
                     : undefined;
-                const range =
-                    stream.VideoRangeType && stream.VideoRangeType !== 'SDR'
-                        ? stream.VideoRangeType
+            const baseLabel = stream.DisplayTitle || [res, codec, range].filter(Boolean).join(' · ');
+
+            if (baseLabel) {
+                const bitrateBps = stream.BitRate ?? item.MediaSources?.[0]?.Bitrate;
+                const bitrateLabel =
+                    bitrateBps && bitrateBps > 0
+                        ? `${(bitrateBps / 1_000_000).toFixed(1)} Mbps`
                         : undefined;
-                const label = [res, codec, range].filter(Boolean).join(' · ') || stream.DisplayTitle;
-                if (label && !video.includes(label)) {
-                    video.push(label);
+                const fullLabel = [baseLabel, extension, bitrateLabel].filter(Boolean).join(' · ');
+
+                if (!video.includes(fullLabel)) {
+                    video.push(fullLabel);
                 }
             }
         }
@@ -473,7 +482,13 @@ export function useStreamTrackSelection(
     const sourceTarget = useMemo<BaseItemDto>(
         () =>
             mediaSource?.MediaStreams?.length
-                ? ({ ...item, MediaStreams: mediaSource.MediaStreams } as BaseItemDto)
+                ? ({
+                      ...item,
+                      Container: mediaSource.Container ?? item.Container,
+                      Path: mediaSource.Path ?? item.Path,
+                      MediaSources: [mediaSource],
+                      MediaStreams: mediaSource.MediaStreams,
+                  } as BaseItemDto)
                 : item,
         [item, mediaSource]
     );

@@ -82,7 +82,7 @@ const TrackSelectRow = ({
                         <Icon className="size-4 shrink-0 text-zinc-400" />
                         <span>{label}</span>
                     </div>
-                    <span className="truncate text-xs font-semibold text-zinc-100">
+                    <span className="truncate text-sm font-semibold text-zinc-100">
                         {summaryText}
                     </span>
                 </div>
