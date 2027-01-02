@@ -63,7 +63,7 @@ export function getDetailBadgeValue(
                   }
                 : null;
         case 'SeasonCount':
-            return item.ChildCount !== undefined && item.ChildCount !== null
+            return item.Type === 'Series' && item.ChildCount !== undefined && item.ChildCount !== null
                 ? {
                       kind: 'text',
                       text: t('season_count', { count: item.ChildCount }),
