@@ -109,6 +109,38 @@ import { getItemUrl } from '@/utils/itemUrl.ts';
 
 const noDragStyle = { '--wails-draggable': 'no-drag' } as CSSProperties;
 
+const DesktopClock = ({
+    className,
+    style,
+}: {
+    className?: string;
+    style?: CSSProperties;
+}) => {
+    const [now, setNow] = useState(() => new Date());
+
+    useEffect(() => {
+        const update = () => setNow(new Date());
+        const intervalId = window.setInterval(update, 1000);
+        window.addEventListener('focus', update);
+        document.addEventListener('visibilitychange', update);
+        return () => {
+            window.clearInterval(intervalId);
+            window.removeEventListener('focus', update);
+            document.removeEventListener('visibilitychange', update);
+        };
+    }, []);
+
+    return (
+        <div className={className} style={style}>
+            {now.toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                hour12: true,
+            })}
+        </div>
+    );
+};
+
 interface PillRect {
     left: number;
     top: number;
@@ -1234,6 +1266,21 @@ const TopBar = ({ overlay = false }: { overlay?: boolean }) => {
 
                 <UserMenu />
             </div>
+
+            <DesktopClock
+                className={cn(
+                    'pointer-events-auto absolute top-1/2 -translate-y-1/2 hidden md:flex h-11 items-center px-4 rounded-full transition-all duration-300 border text-sm font-medium tabular-nums select-none',
+                    isDesktop && isMacOS()
+                        ? 'right-23'
+                        : isWindowsOrLinux
+                          ? 'right-32'
+                          : 'right-6 sm:right-12',
+                    !overlay || scrolled
+                        ? 'border-border bg-background/60 backdrop-blur shadow-sm'
+                        : 'border-white/10 bg-background/20 backdrop-blur-md'
+                )}
+                style={noDragStyle}
+            />
         </header>
     );
 };
