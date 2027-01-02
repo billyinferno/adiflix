@@ -8,7 +8,7 @@ export type { ItemsQueryParams, ItemsQueryResult };
 const ITEM_ROWS = 5;
 const DEFAULT_SORT_BY: ItemSortBy = 'Name';
 const DEFAULT_SORT_ORDER: SortOrder = 'Ascending';
-const DEFAULT_FILTERS = 'Undefined';
+const DEFAULT_FILTERS = 'undefined';
 
 function getColumnCount(width: number): number {
     if (width >= 1536) return 9; // 2xl
@@ -25,17 +25,20 @@ export interface ItemsGridState {
     sortBy: ItemSortBy;
     sortOrder: SortOrder;
     filters: string;
+    startsWith: string;
     pageSize: number;
     setPage: (page: number) => void;
     setSortBy: (sortBy: ItemSortBy) => void;
     setSortOrder: (sortOrder: SortOrder) => void;
     setFilters: (filters: ItemFilter) => void;
+    setStartsWith: (startsWith: string) => void;
 }
 
 export function useItemsGridState(defaults?: {
     sortBy?: ItemSortBy;
     sortOrder?: SortOrder;
     filters?: ItemFilter;
+    startsWith?: string;
 }): ItemsGridState {
     const [searchParams, setSearchParams] = useSearchParams();
     const pageParam = parseInt(searchParams.get('page') ?? '0', 10);
@@ -44,10 +47,12 @@ export function useItemsGridState(defaults?: {
     const sortOrderParam =
         (searchParams.get('sortOrder') as SortOrder) || defaults?.sortOrder || DEFAULT_SORT_ORDER;
     const filtersParam = searchParams.get('filters') as ItemFilter || 'undefined';
+    const startsWithParam = searchParams.get('startsWith') || defaults?.startsWith || '';
     const [page, setPageState] = useState<number>(Number.isNaN(pageParam) ? 0 : pageParam);
     const [sortBy, setSortByState] = useState<ItemSortBy>(sortByParam);
     const [sortOrder, setSortOrderState] = useState<SortOrder>(sortOrderParam);
     const [filters, setFiltersState] = useState<ItemFilter>(filtersParam);
+    const [startsWith, setStartsWith] = useState<string>(startsWithParam);
     const [pageSize, setPageSize] = useState(
         () => getColumnCount(typeof window !== 'undefined' ? window.innerWidth : 640) * ITEM_ROWS
     );
@@ -57,16 +62,30 @@ export function useItemsGridState(defaults?: {
         nextSortBy = sortBy,
         nextSortOrder = sortOrder,
         nextFilters = filters,
+        nextStartsWith = startsWith,
     ) => {
         setSearchParams((prev) => {
             const next = new URLSearchParams(prev);
             next.set('page', String(nextPage));
-            next.set('sortBy', nextSortBy);
-            next.set('sortOrder', nextSortOrder);
+            if (nextSortBy === undefined || nextSortBy === DEFAULT_SORT_BY) {
+                next.delete('sortBy');
+            } else {
+                next.set('sortBy', nextSortBy);
+            }
+            if (nextSortOrder === undefined || nextSortOrder === DEFAULT_SORT_ORDER) {
+                next.delete('sortOrder');
+            } else {
+                next.set('sortOrder', nextSortOrder);
+            }
             if (nextFilters === undefined || nextFilters as string === DEFAULT_FILTERS) {
                 next.delete('filters');
             } else {
                 next.set('filters', nextFilters);
+            }
+            if (nextStartsWith === null || nextStartsWith === undefined || nextStartsWith === '') {
+                next.delete('startsWith');
+            } else {
+                next.set('startsWith', nextStartsWith);
             }
             return next;
         });
@@ -93,6 +112,7 @@ export function useItemsGridState(defaults?: {
             sortBy: [sortBy],
             sortOrder: [sortOrder],
             filters: [filters],
+            startsWith: startsWith,
             limit: pageSize,
             startIndex: page * pageSize,
         },
@@ -100,25 +120,31 @@ export function useItemsGridState(defaults?: {
         sortBy,
         sortOrder,
         filters,
+        startsWith,
         pageSize,
         setPage: (newPage) => {
             setPageState(newPage);
-            updateSearchParams(newPage);
+            updateSearchParams(newPage, sortBy, sortOrder, filters, startsWith);
         },
         setSortBy: (newSortBy) => {
             setSortByState(newSortBy);
             setPageState(0);
-            updateSearchParams(0, newSortBy, sortOrder, filters);
+            updateSearchParams(0, newSortBy, sortOrder, filters, startsWith);
         },
         setSortOrder: (newSortOrder) => {
             setSortOrderState(newSortOrder);
             setPageState(0);
-            updateSearchParams(0, sortBy, newSortOrder, filters);
+            updateSearchParams(0, sortBy, newSortOrder, filters, startsWith);
         },
         setFilters: (newFilters) => {
             setFiltersState(newFilters);
             setPageState(0);
-            updateSearchParams(0, sortBy, sortOrder, newFilters);
+            updateSearchParams(0, sortBy, sortOrder, newFilters, startsWith);
+        },
+        setStartsWith: (newStartsWith) => {
+            setStartsWith(newStartsWith);
+            setPageState(0);
+            updateSearchParams(0, sortBy, sortOrder, filters, newStartsWith);
         }
     };
 }

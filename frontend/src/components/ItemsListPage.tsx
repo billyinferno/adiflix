@@ -26,6 +26,10 @@ export interface ItemsListPageProps {
     renderItemOverlay?: (item: BaseItemDto) => ReactNode;
     /** Override the default /item/:id link for each item */
     getItemUrl?: (item: BaseItemDto) => string;
+    /** Whether to show the sort/order controls (default true) */
+    showFilters?: boolean;
+    /** Whether to show the letter filter (default false) */
+    showLetterFilter?: boolean;
 }
 
 /** Items belonging to a single parent item (genre, studio, ...). */
@@ -37,6 +41,8 @@ const ItemsListPage = ({
     listTitle,
     renderItemOverlay,
     getItemUrl,
+    showFilters = true,
+    showLetterFilter = false,
 }: ItemsListPageProps) => {
     const state = useItemsGridState();
     const result = useItems(item.Id!, state.params);
@@ -50,6 +56,8 @@ const ItemsListPage = ({
             itemAspectClass={itemAspectClass}
             renderItemOverlay={renderItemOverlay}
             getItemUrl={getItemUrl}
+            showFilters={showFilters}
+            showLetterFilter={showLetterFilter}
         />
     );
 };

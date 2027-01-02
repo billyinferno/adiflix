@@ -59,6 +59,7 @@ const GenrePage = () => {
                             show={config?.watchedStateBadgeGenre || false}
                         />
                     )}
+                    showLetterFilter={true}
                 />
             )}
         </Page>

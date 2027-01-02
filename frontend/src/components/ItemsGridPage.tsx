@@ -15,6 +15,7 @@ import {
     Eye,
     Play,
     Heart,
+    X,
 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -42,6 +43,8 @@ interface ItemDisplayProps {
     /** Override the default /item/:id link */
     linkUrl?: string;
 }
+
+const ALPHABET = ['#', ...Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))];
 
 const ItemDisplay = ({ item, aspectClass, overlay, linkUrl }: ItemDisplayProps) => {
     const { t } = useTranslation('item');
@@ -116,6 +119,8 @@ export interface ItemsGridPageProps {
     getItemUrl?: (item: BaseItemDto) => string;
     /** Whether to show the sort/order controls (default true) */
     showFilters?: boolean;
+    /** Whether to show the letter filter (default false) */
+    showLetterFilter?: boolean;
 }
 
 /**
@@ -135,11 +140,12 @@ const ItemsGridPage = ({
     renderItemOverlay,
     getItemUrl,
     showFilters = true,
+    showLetterFilter = false,
 }: ItemsGridPageProps) => {
     const { t } = useTranslation(['item', 'library']);
     const [imageFailed, setImageFailed] = useState(false);
     const { data: items, isLoading: loadingItems, error } = result;
-    const { page, sortBy, sortOrder, filters, pageSize, setPage, setSortBy, setSortOrder, setFilters } = state;
+    const { page, sortBy, sortOrder, filters, startsWith, pageSize, setPage, setSortBy, setSortOrder, setFilters, setStartsWith} = state;
 
     const totalPages = items?.totalCount ? Math.ceil(items.totalCount / pageSize) : 0;
     const gridCols =
@@ -162,8 +168,47 @@ const ItemsGridPage = ({
                         <h2 className="text-2xl font-bold">{title}</h2>
                     )}
                 </div>
+                {showLetterFilter && (
+                    <div className="flex items-center gap-2 w-full sm:w-auto min-w-0 flex-1">
+                        <div className="w-full h-8 overflow-x-auto no-scrollbar rounded-md bg-muted/40 border border-border/60 p-0.5 flex items-center">
+                            <div className="flex items-center gap-0.5 min-w-max h-full">
+                                {ALPHABET.map((letter) => {
+                                    const isActive = startsWith === letter;
+                                    return (
+                                        <button
+                                            key={letter}
+                                            type="button"
+                                            onClick={() => setStartsWith(letter)}
+                                            aria-pressed={isActive}
+                                            aria-label={letter === '#' ? 'Filter by numbers and symbols' : `Filter by ${letter}`}
+                                            className={`h-full min-w-7 px-1.5 inline-flex items-center justify-center rounded-sm text-xs font-semibold shrink-0 transition-colors select-none ${
+                                                isActive
+                                                    ? 'bg-adiflix text-white shadow-xs'
+                                                    : 'text-muted-foreground hover:text-foreground hover:bg-muted'
+                                            }`}
+                                        >
+                                            {letter}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        {startsWith && (
+                            <button
+                                type="button"
+                                onClick={() => setStartsWith('')}
+                                aria-label="Clear letter filter"
+                                className="h-8 px-2.5 inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 text-xs font-medium text-foreground hover:bg-adiflix/15 hover:border-adiflix/50 shrink-0 transition-colors"
+                            >
+                                <X className="h-3.5 w-3.5 text-adiflix" />
+                                <span>{startsWith}</span>
+                            </button>
+                        )}
+                    </div>
+                )}
                 {showFilters && (
-                    <ButtonGroup>
+                    <ButtonGroup className="w-full sm:w-auto flex">
                         <Select onValueChange={setSortBy} value={sortBy}>
                             <SelectTrigger size="sm">
                                 <SelectValue placeholder="Sort" />

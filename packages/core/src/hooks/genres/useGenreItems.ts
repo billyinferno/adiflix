@@ -9,6 +9,7 @@ interface GenreItemsOptions {
     limit?: number;
     startIndex?: number;
     filters?: ItemFilter[];
+    startsWith?: string;
 }
 
 interface GenreItemsResponse {
@@ -33,6 +34,7 @@ export function useGenreItems(genreId: string, options?: GenreItemsOptions) {
                 limit: options?.limit ?? 50,
                 startIndex: options?.startIndex ?? 0,
                 filters: options?.filters ?? [],
+                nameStartsWith: options?.startsWith,
             });
 
             return {

@@ -9,6 +9,7 @@ interface StudioItemsOptions {
     limit?: number;
     startIndex?: number;
     filters?: ItemFilter[];
+    startsWith?: string;
 }
 
 interface StudioItemsResponse {
@@ -33,6 +34,7 @@ export function useStudioItems(studioId: string, options?: StudioItemsOptions) {
                 limit: options?.limit ?? 50,
                 startIndex: options?.startIndex ?? 0,
                 filters: options?.filters ?? [],
+                nameStartsWith: options?.startsWith,
             });
 
             return {

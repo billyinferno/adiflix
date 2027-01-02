@@ -4,6 +4,7 @@ export interface ItemsQueryParams {
     sortBy: ItemSortBy[];
     sortOrder: SortOrder[];
     filters?: ItemFilter[];
+    startsWith?: string;
     limit: number;
     startIndex: number;
 }

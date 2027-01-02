@@ -59,7 +59,7 @@ const StudioPage = () => {
         >
             {isLoading && <StudioPageSkeleton />}
             {error && <p>Error loading item details.</p>}
-            {item && <ItemsListPage item={item} logo={studioImageUrl} useItems={useStudioItems} />}
+            {item && <ItemsListPage item={item} logo={studioImageUrl} useItems={useStudioItems} showLetterFilter={true} />}
         </Page>
     );
 };
